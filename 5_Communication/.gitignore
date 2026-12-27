@@ -1,4 +1,7 @@
+.observer_secrets/
+*.hex
+*.local.*
+.env
+logs/
 __pycache__/
 *.pyc
-.env
-*.local.*

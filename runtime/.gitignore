@@ -1,0 +1,4 @@
+logs/
+.observer_live.lock
+__pycache__/
+*.pyc

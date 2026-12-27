@@ -1,0 +1,10 @@
+{
+  "name": "D_joint_path_255200000",
+  "steps": 255200000,
+  "source_sha256": "1c0a07f63d276de1ff50d65c76945270484be669acc5d6b8db39b2997f77ec00",
+  "input_dim": 110,
+  "frozen_observer_source": "7943a57e4f49a381bcb79481a0d26496c25919d5c723859798bad3f85f224f50",
+  "actor_sha256": "c96dc10933956a0083f1add2ad560aeee4543fe40be2a8951fdd50651156a0eb",
+  "observer_sha256": "ac9b6fa4f8d8959759b84bc50df8d84196c8e15b24c2828e2f7dab4334a1032e",
+  "hardware_validated": false
+}

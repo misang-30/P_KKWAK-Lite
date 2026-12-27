@@ -1,6 +1,6 @@
 import unittest
-from core.protocol import sign,verify
-from core.command_contract import limit_angles,NEUTRAL
+from kkwak_comm.core.protocol import sign,verify
+from kkwak_comm.core.command_contract import limit_angles,NEUTRAL
 class Tests(unittest.TestCase):
     def test_mac(self):
         key=bytes(32); packet=sign(key,'ACK abc 1 2','resp'); self.assertEqual(verify(key,packet),'ACK abc 1 2')
