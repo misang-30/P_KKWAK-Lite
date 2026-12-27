@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Personal
+0_Shin_Helper/
+
+# Security
+*.local.h
+*.local.json
+*.hex
+.env
+hotspot-config.h
+
+# Build
+.pio/
+build/
+dist/
+
+# Archive
+*.zip
+
+# Calibration
+captures_*/
+camera_calibration_backup_*.json
+
+# Runtime
+1_VisionGUI/output/*
+!1_VisionGUI/output/exam.json
+!1_VisionGUI/output/expert.json
+*.log
+*.tmp.*
