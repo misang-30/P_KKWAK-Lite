@@ -1,0 +1,87 @@
+{
+  "device": "cuda",
+  "timesteps": 2000000000,
+  "preset": "balanced",
+  "num_envs": null,
+  "horizon": null,
+  "batch_size": null,
+  "epochs": 8,
+  "learning_rate": null,
+  "reset_optimizer": false,
+  "entropy_coef": null,
+  "curriculum": false,
+  "curriculum_steps": 10000000,
+  "autotune_json": null,
+  "seed": 7,
+  "amp": false,
+  "resume": null,
+  "fresh": false,
+  "warm_start": null,
+  "hidden_sizes": null,
+  "max_vram_fraction": 0.95,
+  "reserve_mib": 512,
+  "output_dir": "artifacts/collect_all_run",
+  "bank_size": 8192,
+  "map_refresh_updates": 50,
+  "eval_freq": 1000000,
+  "eval_episodes": 500,
+  "eval_seed": 20261117,
+  "checkpoint_freq": 1000000,
+  "num_envs_actual": 1024,
+  "horizon_actual": 64,
+  "batch_actual": 4096,
+  "initial_steps": 0,
+  "hidden_sizes_actual": [
+    256,
+    256
+  ],
+  "training_origin": null,
+  "observation_size": 136,
+  "map_difficulties": {
+    "beginner": [
+      [
+        1,
+        2
+      ],
+      1,
+      [
+        6,
+        9
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "intermediate": [
+      [
+        3,
+        4
+      ],
+      2,
+      [
+        10,
+        14
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "advanced": [
+      [
+        5,
+        6
+      ],
+      3,
+      [
+        15,
+        19
+      ],
+      [
+        4,
+        6
+      ]
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "led-map-rl"
+version = "0.3.0"
+description = "5x5 LED map PPO planner and MLP waypoint controller"
+requires-python = ">=3.10,<3.14"
+dependencies = ["numpy>=2.0", "matplotlib>=3.8"]
+
+[tool.setuptools.packages.find]
+include = ["led_rl*"]

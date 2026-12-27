@@ -1,0 +1,30 @@
+{
+  "ruleset": "collect-all-blue-history-v2",
+  "loop_episode_rate": 0.0,
+  "mean_loop_steps": 0.0,
+  "blue_collection_rate": 1.0,
+  "all_blue_rate": 1.0,
+  "episodes": 500,
+  "success_rate": 1.0,
+  "mean_score": 304.7070617675781,
+  "mean_steps": 12.10200023651123,
+  "mean_path_excess": 0.1679999977350235,
+  "by_difficulty": {
+    "beginner": {
+      "episodes": 167,
+      "success_rate": 1.0,
+      "all_blue_rate": 1.0
+    },
+    "intermediate": {
+      "episodes": 167,
+      "success_rate": 1.0,
+      "all_blue_rate": 1.0
+    },
+    "advanced": {
+      "episodes": 166,
+      "success_rate": 1.0,
+      "all_blue_rate": 1.0
+    }
+  },
+  "total_steps": 1979777024
+}
