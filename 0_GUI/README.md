@@ -1,85 +1,41 @@
-# 0_GUI · KKWAK 모니터
+# 0_GUI · CVgame 맵 인식 및 보정
 
-카메라 영상과 5×5 맵, 로봇의 위치·방향을 **읽기 전용**으로 표시한다. 카메라는 [1_Vision](../1_Vision/README.md)이 열고, 이 화면은 Vision이 만든 파일만 읽는다. 창을 닫아도 인식 프로세스가 종료되지 않는다.
+기존 CVgame 대시보드의 화면 구성과 조작 순서를 유지한다. [1_Vision](../1_Vision/README.md)과 같은 상위 폴더에 두고 프로젝트 루트에서 실행한다.
 
-## 1. 첫 실행
-
-두 폴더를 나란히 두고 `KKWAK_Lite` 루트에서 실행한다. Windows Git Bash, Conda 환경 이름은 `kkwak` 기준이다.
+## 실행
 
 ```bash
 conda activate kkwak
-python 1_Vision/main.py --demo
 python 0_GUI/main.py
 ```
 
-데모는 합성 영상을 한 번 처리하고 종료된다. 모니터에는 **DEMO · 정지 화면**, 현재 칸 **(2, 1)**, 방향 **0°**가 표시된다. 행과 열은 0부터 센다.
+처음 환경을 구성할 때는 `python -m pip install -r 1_Vision/requirements.txt`로 의존성을 설치한다. 카메라 없이 시험하려면 **데모 테스트**를 누르거나 `python 0_GUI/main.py --demo`로 시작한다.
 
-실시간으로 볼 때는 모니터 창을 열어 둔 채 두 번째 터미널에서 실행한다.
+## 실시간 확인
 
-```bash
-conda activate kkwak
-python 1_Vision/main.py --camera 0
-```
+1. 카메라 번호를 입력하고 **카메라 시작**을 누른다. 같은 카메라를 사용하는 다른 프로그램은 먼저 종료한다.
+2. 로봇을 올리기 전에 맵 전체와 모서리 마커를 보여 준다. 마커가 없다면 **맵 영역 4점 지정**을 누르고 좌상, 우상, 우하, 좌하 순으로 선택한다.
+3. 색상 행렬과 맵 잠금 상태를 확인한 다음 로봇을 올린다. 보드가 바뀌면 **맵 다시 읽기**를 사용한다.
+4. **결과 저장**으로 현재 결과를 기록하고 **입력 중지**로 카메라를 해제한다.
 
-첫 터미널에서 카메라를 먼저 시작하고 두 번째 터미널에서 모니터를 열어도 된다. 카메라 종료는 Vision 터미널에서 Ctrl+C로 한다.
-
-## 2. 화면 읽기
-
-| 영역 | 표시 내용 |
+| 화면 | 확인할 내용 |
 |---|---|
-| 상단 상태 | CAMERA는 실시간 입력, VIDEO는 파일 재생, DEMO는 합성 이미지다. |
-| 왼쪽 | 카메라 또는 테스트 영상의 원본 미리보기와 프레임 번호 |
-| 오른쪽 | 인식한 맵, 잠금 상태, 로봇 중심과 방향 화살표 |
-| 하단 | 현재 칸 (행, 열), 연속 좌표 X/Y, 위쪽 기준 시계방향 각도, 좌표 변환 상태 |
+| 왼쪽 원본 영상 | ArUco 검출과 게임판 외곽이 실제 영상에 맞는지 확인한다. |
+| 가운데 정면 보정 | 위에서 본 맵 위에 로봇 중심과 방향 화살표를 표시한다. |
+| 오른쪽 색상 행렬 | 칸별 색상과 코드, 로봇 R, 행·열, 방향, 파랑 수집 현황을 표시한다. |
 
-| 표시 | 의미 |
-|---|---|
-| ? / 0 | 미분류 / 꺼진 칸 |
-| 1 / 2 | 빨간 장애물 / 흰 이동 경로 |
-| 3 / 4 | 초록 목표 / 파란 수집 대상 |
-| 추적 대기 | 유효한 로봇 위치가 없다. 이전 프레임의 화살표를 지운다. |
-| 맵 확인 필요 | 좌표 변환이 유효하지 않거나 미분류 칸이 남아 있다. |
-| 수신 지연 | 실시간 또는 영상 프레임이 1초 넘게 갱신되지 않았거나 시각이 유효하지 않다. 마지막 화면을 숨긴다. |
+행과 열은 좌상단 (0, 0)에서 시작한다. 방향은 위쪽 0°에서 시계 방향으로 증가한다. 데모에서는 (2, 1), 0°가 표시된다.
 
-1초 기준은 화면 표시용이다. 로봇 제어의 정지 기준으로 사용하지 않는다.
+## 코드 구성
 
-## 3. 파일과 책임
+- [main.py](main.py)에서 입력 선택, 프레임 갱신, 맵 잠금 조작, 보정 설정, 수집 현황과 화면 표시를 담당한다. 사진과 영상 파일도 상단 버튼으로 불러온다.
+- [runtime_support.py](runtime_support.py)는 Tk 실행 환경을 준비한다.
+- [capture.py](../1_Vision/capture.py)가 카메라를 열며 [vision_core.py](../1_Vision/vision_core.py)의 `read_one_frame`이 프레임을 분석한다. GUI가 같은 프로세스에서 직접 호출하므로 별도의 Vision 실행이나 중간 파일이 필요 없다.
+- [results.py](../1_Vision/results.py)는 결과 파일 저장을 담당한다. `--auto-export`는 잠긴 유효 맵의 상태를 주기적으로 내보낸다. `--observer-export`는 실시간 카메라 관측을 JSON으로 기록한다.
+- [monitor.py](monitor.py)는 Vision 단독 실행 시에만 사용하는 선택형 읽기 전용 모니터다.
 
-| 경로 | 기능 |
-|---|---|
-| [main.py](main.py) | 파일 변경 감지, JPEG 디코딩, Tkinter 화면, 위치·방향 표시, 지연 및 종료 상태 처리 |
-| [runtime_support.py](runtime_support.py) | Windows Conda 환경의 Tcl/Tk 경로 설정 |
-| [tests/test_monitor.py](tests/test_monitor.py) | 수신 지연, 정지·데모 구분, 파일을 변경하지 않는지 검사 |
-| [tools/workbench.py](tools/workbench.py) | 기존 대시보드를 보정·진단용으로 보존한 별도 도구 |
-| [tools/tests/](tools/tests/) | 기존 보정, 맵 초기화, 연결 복구 등 회귀 검사 |
-
-기본 모니터에는 카메라 제어, 보정, 맵 편집, 게임 판정, 경로 계획, 모터 명령이 없다. `main.py`는 Pillow와 Tkinter를 사용하며 OpenCV를 불러오지 않는다.
-
-## 4. 데이터 연결과 진단
-
-기본 입력은 `1_Vision/output/live/monitor.json`이다. 한 파일에 같은 프레임의 JPEG와 맵, 자세가 함께 저장된다. 모니터는 약 90 ms마다 변경 여부를 확인한다. 다른 디렉터리를 사용하면 Vision의 `--out`과 GUI의 `--input`을 일치시킨다.
-
-```bash
-python 1_Vision/main.py --demo --out ./test_feed
-python 0_GUI/main.py --input ./test_feed --check
-python 0_GUI/main.py --input ./test_feed
-```
-
-`--check`는 창을 열지 않고 파일 한 개를 읽어 입력 상태, 이미지 크기와 로봇 정보를 출력한다. 기본 화면이 계속 대기 중이면 경로와 Vision의 실행 상태를 확인한다. `--no-preview`로 실행한 경우 영상 전송이 꺼져 있다.
-
-## 5. 기존 보정 기능이 필요할 때
-
-아래 도구는 카메라를 직접 연다. 동일한 카메라를 쓰는 Vision을 먼저 종료한다. 도구에서 저장한 설정은 Vision 재시작 후 적용한다.
-
-```bash
-python 0_GUI/tools/workbench.py --config 1_Vision/config_5x5.json
-```
-
-원본의 렌즈 보정, 수동 4점 선택, 마커 배치, 중심·높이 보정, 정지 영상 검사, 결과 저장과 기존 수집 표시를 유지했다. 도구의 전용 출력은 `1_Vision/output/`에 저장되며 기본 모니터의 `live/` 입력과 분리된다. 도구 실행에만 1_Vision의 코드와 OpenCV가 필요하다.
-
-## 6. 테스트
+## 테스트
 
 ```bash
 python -m unittest discover -s 0_GUI/tests
-python -m unittest discover -s 0_GUI/tools/tests
 ```

@@ -11,6 +11,7 @@ if __name__ == "__main__":
     configure_native_environment()
 
 import cv2
+from capture import open_source
 from vision import Vision
 from vision_core import PROJECT_DIR, save_runtime_json
 
@@ -68,10 +69,10 @@ def main():
         print(json.dumps(state, ensure_ascii=False, indent=2))
         return 0
 
-    cap = cv2.VideoCapture(str(args.video) if args.video else args.camera)
+    cap = open_source(str(args.video) if args.video else args.camera)
     result = "error"
     try:
-        if not cap.isOpened():
+        if cap is None:
             raise RuntimeError("입력을 열 수 없습니다. 카메라 번호나 영상 경로를 확인하세요.")
         fps = cap.get(cv2.CAP_PROP_FPS)
         period = 1 / fps if args.video and 0 < fps < 240 else 0
@@ -107,7 +108,8 @@ def main():
     except KeyboardInterrupt:
         result = "stopped"
     finally:
-        cap.release()
+        if cap is not None:
+            cap.release()
         status(result)
     return 0
 

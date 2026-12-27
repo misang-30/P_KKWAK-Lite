@@ -8,8 +8,7 @@ BGR 영상에서 게임판 행렬, 로봇 중심 좌표와 방향을 추출한�
 
 ```bash
 conda activate kkwak
-python 1_Vision/main.py --demo
-python 0_GUI/main.py
+python 0_GUI/main.py --demo
 ```
 
 새 환경이 필요한 경우에만 아래를 먼저 실행한다.
@@ -20,6 +19,8 @@ conda activate kkwak
 python -m pip install -r 1_Vision/requirements.txt
 ```
 
+기본 대시보드는 위 명령으로 실행한다. 웹캠은 `python 0_GUI/main.py` 실행 후 **카메라 시작**을 누른다. 아래 명령은 GUI 없이 Vision만 실행할 때 사용한다.
+
 | 입력 | 명령 |
 |---|---|
 | 합성 맵과 로봇 1회 처리 | `python 1_Vision/main.py --demo` |
@@ -29,7 +30,7 @@ python -m pip install -r 1_Vision/requirements.txt
 | 저장한 맵을 고정해 시작 | `python 1_Vision/main.py --camera 0 --map 1_Vision/output/exam.json` |
 | 인식 결과만 기록 | `python 1_Vision/main.py --camera 0 --no-preview` |
 
-실시간 모니터링은 두 번째 터미널에서 같은 환경을 활성화하고 `python 0_GUI/main.py`를 실행한다. 카메라 종료는 Vision 터미널에서 Ctrl+C로 한다. 같은 출력 디렉터리에는 한 번에 한 프로세스만 기록한다.
+Vision 단독 실행 중 간이 화면이 필요하면 두 번째 터미널에서 같은 환경을 활성화하고 `python 0_GUI/monitor.py`를 실행한다. 카메라 종료는 Vision 터미널에서 Ctrl+C로 한다. 같은 출력 디렉터리에는 한 번에 한 프로세스만 기록한다.
 
 ## 2. 처리 흐름
 
@@ -58,6 +59,8 @@ flowchart TD
 
 | 경로 | 역할 |
 |---|---|
+| [capture.py](capture.py) | 대시보드와 단독 실행에서 공용으로 쓰는 웹캠 및 영상 열기 |
+| [results.py](results.py) | 대시보드 분석 결과 저장 |
 | [main.py](main.py) | 입력 선택, 프레임 취득 시각, 파일 발행, 종료 처리 |
 | [vision.py](vision.py) | `Vision.process()`, 맵 잠금과 유효성, 프레임과 세션 관리 |
 | [vision_core.py](vision_core.py) | 기존 `Dashboard/main.py`에서 분리한 설정, `MapReader`, `locate_robot_multi`, `read_one_frame`, 합성 영상과 진단용 오버레이 함수 |
@@ -73,7 +76,7 @@ flowchart TD
 
 ## 4. 다른 모듈에서 사용할 데이터
 
-`1_Vision/output/live/state.json`은 처리된 최신 관측 한 건이다. 이력 파일이 아니며, 프레임마다 임시 파일을 쓴 뒤 교체한다. `monitor.json`은 최대 약 10 Hz로 동일 시점의 관측값과 미리보기 JPEG를 담는다. `--out`으로 폴더를 바꾸면 GUI에도 같은 경로를 `--input`으로 전달한다.
+`1_Vision/output/live/state.json`은 처리된 최신 관측 한 건이다. 이력 파일이 아니며, 프레임마다 임시 파일을 쓴 뒤 교체한다. `monitor.json`은 최대 약 10 Hz로 동일 시점의 관측값과 미리보기 JPEG를 담는다. `--out`으로 폴더를 바꾸면 monitor.py에도 같은 경로를 `--input`으로 전달한다.
 
 | 필드 | 뜻과 사용 조건 |
 |---|---|
@@ -114,7 +117,7 @@ print(state["matrix"], state["robot"])
 
 ## 5. 보정 및 테스트
 
-기존 보정 파일은 원래 촬영 환경의 자료다. 카메라 또는 배치를 변경한 경우 `--raw`로 먼저 비교하고 필요하면 [별도 보정 도구](../0_GUI/README.md)를 사용한다. 렌즈 보정은 `--calibration 경로`, 맵·높이 설정은 `--config 경로`로 교체한다. 카메라 보정 파일과 현재 영상의 종횡비가 다르면 원본 보정 코드가 입력을 거부할 수 있다.
+기존 보정 파일은 원래 촬영 환경의 자료다. 카메라 또는 배치를 변경한 경우 `--raw`로 먼저 비교하고 필요하면 [대시보드 상단 보정 기능](../0_GUI/README.md)를 사용한다. 렌즈 보정은 `--calibration 경로`, 맵·높이 설정은 `--config 경로`로 교체한다. 카메라 보정 파일과 현재 영상의 종횡비가 다르면 원본 보정 코드가 입력을 거부할 수 있다.
 
 ```bash
 python -m unittest discover -s 1_Vision/tests

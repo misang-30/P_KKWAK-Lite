@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT.parent))
 import cv2
 import numpy as np
-import workbench as gui
+import main as gui
 from board_setup import preview_to_frame, validate_quad, order_marker_ids
 from homography import BoardTracker, perspective_point
 from runtime_support import configure_tk_paths

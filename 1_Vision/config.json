@@ -1,0 +1,146 @@
+{
+  "aruco_dictionary": "DICT_4X4_50",
+  "grid_rows": 5,
+  "grid_cols": 5,
+  "fixed_marker_alpha": 0.2,
+  "fixed_marker_jump_px": 8.0,
+  "cell_pixels": 120,
+  "board_marker_ids": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "board_corner_mode": "printed_side_markers",
+  "printed_board_width_cm": 82.0,
+  "printed_board_height_cm": 82.0,
+  "printed_marker_centers_cm": [
+    [
+      -8.0,
+      6.0
+    ],
+    [
+      90.0,
+      6.0
+    ],
+    [
+      90.0,
+      76.0
+    ],
+    [
+      -8.0,
+      76.0
+    ]
+  ],
+  "printed_line_width_cm": 2.0,
+  "robot_marker_id": 10,
+  "robot_secondary_markers": [],
+  "grace_frames": 8,
+  "min_board_area_px": 2500,
+  "cell_roi_ratio": 0.6,
+  "cell_roi_offset_x": 0.0,
+  "cell_roi_offset_y": 0.0,
+  "min_color_pixels": 8,
+  "min_color_ratio": 0.01,
+  "min_dominance_ratio": 1.2,
+  "off_median_v_max": 62,
+  "hsv": {
+    "red_low": [
+      [
+        0,
+        12
+      ],
+      [
+        85,
+        255
+      ],
+      [
+        75,
+        255
+      ]
+    ],
+    "red_high": [
+      [
+        168,
+        179
+      ],
+      [
+        85,
+        255
+      ],
+      [
+        75,
+        255
+      ]
+    ],
+    "green": [
+      [
+        35,
+        89
+      ],
+      [
+        70,
+        255
+      ],
+      [
+        70,
+        255
+      ]
+    ],
+    "blue": [
+      [
+        90,
+        134
+      ],
+      [
+        70,
+        255
+      ],
+      [
+        70,
+        255
+      ]
+    ],
+    "white": [
+      [
+        0,
+        179
+      ],
+      [
+        0,
+        70
+      ],
+      [
+        175,
+        255
+      ]
+    ]
+  },
+  "color_history_size": 5,
+  "min_votes": 1,
+  "robot_exclusion_radius_cells": 0.75,
+  "auto_load_calibration": false,
+  "auto_reconnect_camera": true,
+  "camera_reconnect_ms": 1000,
+  "camera_reconnect_max_ms": 5000,
+  "auto_export_interval_frames": 2,
+  "robot_height_correction_file": "Calibration/robot_height_correction.json",
+  "robot_height_correction": {
+    "enabled": false
+  },
+  "robot_geometry_correction": {
+    "enabled": false,
+    "pose_source": "solvepnp",
+    "camera_height_cm": null,
+    "marker_height_cm": null,
+    "angle_from_vertical_deg": 47.5,
+    "camera_azimuth_deg": 180.0,
+    "cell_width_cm": 14.0,
+    "cell_height_cm": 14.0,
+    "marker_centered": true,
+    "marker_forward_offset_cm": 0.0,
+    "marker_right_offset_cm": 0.0
+  },
+  "auto_export": false,
+  "observer_export": false
+}
