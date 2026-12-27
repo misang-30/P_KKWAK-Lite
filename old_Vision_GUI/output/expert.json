@@ -1,0 +1,88 @@
+{
+  "grid_shape": [
+    5,
+    5
+  ],
+  "legend": {
+    "-1": "UNKNOWN",
+    "0": "OFF",
+    "1": "RED_OBSTACLE",
+    "2": "WHITE_PATH",
+    "3": "GREEN_GOAL",
+    "4": "BLUE_COIN"
+  },
+  "matrix": [
+    [
+      2,
+      2,
+      3,
+      1,
+      4
+    ],
+    [
+      2,
+      1,
+      1,
+      4,
+      2
+    ],
+    [
+      2,
+      2,
+      1,
+      1,
+      2
+    ],
+    [
+      1,
+      2,
+      2,
+      2,
+      2
+    ],
+    [
+      4,
+      2,
+      1,
+      4,
+      1
+    ]
+  ],
+  "matrix_labels": [
+    [
+      "WHITE_PATH",
+      "WHITE_PATH",
+      "GREEN_GOAL",
+      "RED_OBSTACLE",
+      "BLUE_COIN"
+    ],
+    [
+      "WHITE_PATH",
+      "RED_OBSTACLE",
+      "RED_OBSTACLE",
+      "BLUE_COIN",
+      "WHITE_PATH"
+    ],
+    [
+      "WHITE_PATH",
+      "WHITE_PATH",
+      "RED_OBSTACLE",
+      "RED_OBSTACLE",
+      "WHITE_PATH"
+    ],
+    [
+      "RED_OBSTACLE",
+      "WHITE_PATH",
+      "WHITE_PATH",
+      "WHITE_PATH",
+      "WHITE_PATH"
+    ],
+    [
+      "BLUE_COIN",
+      "WHITE_PATH",
+      "RED_OBSTACLE",
+      "BLUE_COIN",
+      "RED_OBSTACLE"
+    ]
+  ]
+}

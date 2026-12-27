@@ -1,0 +1,50 @@
+{
+  "enabled": true,
+  "mode": "fitted_affine",
+  "matrix": [
+    [
+      1.0006404784695344,
+      -0.0016572613953721705
+    ],
+    [
+      0.004593333449199508,
+      1.1021297572612638
+    ]
+  ],
+  "offset_cells": [
+    -0.001795836747412466,
+    0.23521314576702074
+  ],
+  "sample_count": 4,
+  "rmse_cells": 0.01439726473036254,
+  "max_error_cells": 0.014824275859701997,
+  "shared_scale_diagnostic": 1.009140071591704,
+  "reason": "axis-dependent board/homography scale required affine correction",
+  "coordinate_system": "continuous cells: x=col, y=row",
+  "samples": [
+    {
+      "cell": [0, 0],
+      "predicted_xy": [0.4992, 0.25135],
+      "actual_xy": [0.5, 0.5],
+      "frames": 8
+    },
+    {
+      "cell": [0, 3],
+      "predicted_xy": [3.50245, 0.2132],
+      "actual_xy": [3.5, 0.5],
+      "frames": 8
+    },
+    {
+      "cell": [1, 3],
+      "predicted_xy": [3.4989, 1.1455],
+      "actual_xy": [3.5, 1.5],
+      "frames": 9
+    },
+    {
+      "cell": [1, 0],
+      "predicted_xy": [0.50605, 1.13225],
+      "actual_xy": [0.5, 1.5],
+      "frames": 8
+    }
+  ]
+}
