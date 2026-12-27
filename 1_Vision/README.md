@@ -1,143 +1,123 @@
-# 1_VisionGUI — KKWAK Lite 카메라 인식 모듈
+# 1_Vision · 게임판과 로봇 인식
 
-카메라 영상에서 게임판의 각 칸을 분류하고 로봇의 위치와 방향을 추적한다. GUI에서 원본 영상과 원근을 보정한 게임판을 확인하고, 인식 결과를 JSON으로 저장할 수 있다.
+BGR 영상에서 게임판 행렬, 로봇 중심 좌표와 방향을 추출한다. 카메라 없이 합성 영상으로 시험할 수 있고, [0_GUI](../0_GUI/README.md)를 실행하지 않아도 동작한다. 기본 인식 루프에서는 게임 점수나 파란 칸 수집 여부를 판정하지 않는다.
 
-**처음 실행할 때는** [Dashboard/main.py](Dashboard/main.py)의 데모를 사용한다. **인식 코드를 읽을 때는** 같은 파일에서 `BoardTracker`, `MapReader`, `save_output` 순으로 따라가면 게임판 검출부터 결과 저장까지 확인할 수 있다.
+## 1. 환경과 실행
 
-## 1. 실행 방법
-
-Windows Git Bash에서 `KKWAK_Lite` 루트를 기준으로 실행한다. 먼저 Python 3.12와 NumPy, OpenCV contrib, Pillow가 설치된 Conda 환경을 활성화한다.
+모든 예시는 `0_GUI/`와 `1_Vision/`이 보이는 프로젝트 루트에서 실행한다. 기존 `kkwak` 환경이 있다면 그대로 사용한다. 압축본에서 두 폴더를 꺼낼 때는 원본과 분리하여 기존 파일이 섞이지 않도록 한다.
 
 ```bash
 conda activate kkwak
-cd 1_VisionGUI
-python Dashboard/main.py --demo
+python 1_Vision/main.py --demo
+python 0_GUI/main.py
 ```
 
-이후 명령은 모두 `1_VisionGUI/` 안에서 실행한다. 데모는 합성 영상으로 동작하므로 카메라와 로봇을 연결할 필요가 없다.
+새 환경이 필요한 경우에만 아래를 먼저 실행한다.
 
-| 목적 | 명령 |
-|---|---|
-| 기본 카메라와 5×5 설정 사용 | `python Dashboard/main.py --camera 0 --config config_5x5.json` |
-| 두 번째 카메라 선택 | `python Dashboard/main.py --camera 1 --config config_5x5.json` |
-| 맵 상태와 Observer 관측값 자동 저장 | `python Dashboard/main.py --config config_5x5.json --auto-export --observer-export` |
-| 명령행 옵션 확인 | `python Dashboard/main.py --help` |
-| 회귀 테스트 실행 | `python -m unittest discover -s tests` |
-
-> **실행 파일 선택** — [run_cvgame.py](run_cvgame.py)는 기존 Studio의 단일 실행 관리와 타이머 설정을 담당한다. 현재 분리된 폴더에는 이 파일이 가져오는 `real_observer.timing`이 없다. 독립 실행 시 위 명령처럼 `Dashboard/main.py`를 직접 사용하고, 같은 출력 파일을 쓰는 GUI를 여러 개 동시에 실행하지 않는다.
-
-## 2. 내부 폴더 구성
-
-```text
-1_VisionGUI/
-├── Calibration/            카메라 왜곡 및 로봇 높이 보정
-├── Dashboard/              GUI와 영상 처리 흐름
-├── Mapper/                 마커 검출 및 좌표 변환
-├── markers/                인쇄용 ArUco 이미지
-├── output/                 예제 맵과 인식 결과
-├── tests/                  회귀 테스트
-├── __pycache__/            Python이 자동 생성하는 캐시
-├── config_5x5.json         5×5 게임판 설정
-├── config.example.json     설정 작성 예시
-├── performance.py          처리 주기와 스레드 설정
-├── run_cvgame.py           기존 Studio 실행기
-├── runtime_support.py      Tcl/Tk 경로 설정
-└── README.md
+```bash
+conda create -n kkwak python=3.12 -y
+conda activate kkwak
+python -m pip install -r 1_Vision/requirements.txt
 ```
 
-### Calibration — 촬영 환경 보정
-
-| 파일 또는 폴더 | 역할 |
+| 입력 | 명령 |
 |---|---|
-| [calibration.py](Calibration/calibration.py) | 체스보드 코너를 검출해 카메라 내부 파라미터와 왜곡 계수를 계산하고 영상에 적용한다. |
-| [height_correction.py](Calibration/height_correction.py) | 로봇 마커가 게임판보다 높은 위치에 부착돼 발생하는 평면 좌표 오차를 보정한다. |
-| `camera_calibration.json` | 카메라 보정 결과를 저장한다. |
-| `robot_height_correction.json` | 로봇 위치 보정에 필요한 측정값과 설정을 저장한다. |
-| `captures_*/`, `camera_calibration_backup_*.json` | 보정용 촬영 자료와 이전 보정값을 보관한다. |
+| 합성 맵과 로봇 1회 처리 | `python 1_Vision/main.py --demo` |
+| 카메라 0번 | `python 1_Vision/main.py --camera 0` |
+| 렌즈 및 높이 보정 없이 카메라 확인 | `python 1_Vision/main.py --camera 0 --raw` |
+| 저장 영상 재생 | `python 1_Vision/main.py --video "test.mp4" --raw` |
+| 저장한 맵을 고정해 시작 | `python 1_Vision/main.py --camera 0 --map 1_Vision/output/exam.json` |
+| 인식 결과만 기록 | `python 1_Vision/main.py --camera 0 --no-preview` |
 
-카메라 렌즈 보정과 로봇 높이 보정은 별개다. 보정 표본이 현재 보드 영역을 충분히 포함하지 못하면 높이 보정이 비활성화될 수 있다. 이 경고가 나오면 현재 보드 규격과 촬영 위치를 확인하고 해당 배치에서 다시 측정한다.
+실시간 모니터링은 두 번째 터미널에서 같은 환경을 활성화하고 `python 0_GUI/main.py`를 실행한다. 카메라 종료는 Vision 터미널에서 Ctrl+C로 한다. 같은 출력 디렉터리에는 한 번에 한 프로세스만 기록한다.
 
-### Dashboard — 영상 처리와 사용자 인터페이스
-
-[main.py](Dashboard/main.py)가 카메라 입력, Tkinter 화면, 맵 인식, 로봇 추적과 결과 저장을 연결한다. 칸 색상 분류를 수정할 때는 이 파일의 `MapReader`부터 확인한다.
-
-| 코드 위치 | 확인할 내용 |
-|---|---|
-| `main()` | 명령행 인자, 설정 파일, GUI 초기화 |
-| `CvGameApp` | 카메라 연결, 데모, 맵 초기화·불러오기, 화면 갱신과 저장 |
-| `MapReader` | 칸별 색상 판정, 인식 이력과 맵 행렬 관리 |
-| `draw_rectified()` | 원근 보정된 게임판 위에 인식 결과 표시 |
-| `save_output()` | 현재 상태와 맵, CSV, 미리보기 이미지 저장 |
-
-### Mapper — 게임판과 로봇의 위치 계산
-
-| 파일 | 역할 |
-|---|---|
-| [aruco_detector.py](Mapper/aruco_detector.py) | ArUco 마커를 생성·검출하고 영상에 표시한다. |
-| [board_setup.py](Mapper/board_setup.py) | 보드 꼭짓점과 마커 순서를 확인하고 미리보기 좌표를 원본 영상 좌표로 바꾼다. |
-| [homography.py](Mapper/homography.py) | `BoardTracker`가 보드 경계를 추적하고 영상과 게임판 사이의 원근 변환을 계산한다. |
-| [stable_geometry.py](Mapper/stable_geometry.py) | 보드 형상과 코너 측정값의 일관성을 확인해 좌표 변환을 안정화한다. |
-| [robot_pose_geometry.py](Mapper/robot_pose_geometry.py) | 보정된 마커의 중심과 방향을 계산하고 로봇 자세의 흔들림을 줄인다. |
-
-### markers — 인쇄용 마커
-
-기본 이미지의 보드 마커는 좌상단부터 시계 방향으로 **0, 1, 2, 3**이다. 로봇용 이미지는 `aruco_10_robot.png`, 모아 인쇄할 시트는 [aruco_sheet.png](markers/aruco_sheet.png)다. 실제 배치는 설정의 `board_marker_ids`와 `robot_marker_id`를 확인한다.
-
-### output — 입력용 맵과 실행 결과
-
-| 파일 | 용도 |
-|---|---|
-| `exam.json`, `expert.json` | 불러와 사용할 수 있는 게임판 행렬과 범례 |
-| `state.json` | 맵 잠금 여부, 칸별 판정, 로봇 상태와 파란 칸 수집 현황 |
-| `observer_state.json` | 실시간 카메라의 촬영 시각, 프레임 번호, 로봇 자세, 추적 품질 등 Observer 입력 |
-| `map.json`, `grid_codes.csv`, `grid_labels.csv` | 전체 결과 저장 시 생성되는 맵과 숫자·문자 형식의 격자 데이터 |
-| `latest_camera_overlay.png`, `latest_rectified.png` | 전체 결과 저장 시 생성되는 원본 영상 오버레이와 원근 보정 화면 |
-| `*.tmp.*` | 저장 중 사용하는 임시 파일. 다른 모듈은 최종 JSON을 읽는다. |
-
-`--auto-export`는 잠긴 유효 맵의 상태를 주기적으로 저장한다. `--observer-export`는 실시간 카메라 관측값을 내보낸다. Windows에서 기존 `real_observer.camera_channel`을 사용할 수 없으면 JSON 파일로 전달한다. 기존 결과 파일이 남아 있을 수 있으므로 읽는 쪽에서 프레임 번호와 촬영 시각이 갱신되는지 확인한다.
-
-### tests — 기능별 회귀 검사
-
-| 파일 | 검사 대상 |
-|---|---|
-| `test_r24_marker_cache.py` | 마커 검출 이력과 캐시 |
-| `test_regressions.py` | 기존 동작의 회귀 여부 |
-| `test_resource_budget.py` | 처리 자원과 성능 설정 |
-| `test_studio_homography.py` | 보드 원근 변환과 안정화 |
-| `test_tracking_enhanced.py` | 로봇 추적과 자세 처리 |
-
-## 3. 설정과 데이터 흐름
-
-`--config`를 생략하면 모듈 루트의 `config.json`을 찾고, 없으면 코드 기본값을 사용한다. [config_5x5.json](config_5x5.json)을 사용하려면 명령에 직접 지정한다. 행과 열은 `--rows`, `--cols`가 우선하며 기본값은 각각 5다. 자동 저장 옵션도 실행할 때 지정한다.
+## 2. 처리 흐름
 
 ```mermaid
 flowchart TD
-    A[카메라 또는 합성 영상] --> B[렌즈 보정과 마커 검출]
+    A[카메라 또는 영상] --> B[렌즈 보정 및 ArUco 검출]
     B --> C[게임판 좌표 변환]
-    C --> D[칸별 색상 분류]
-    C --> E[로봇 중심과 방향 추정]
-    D --> F[GUI 표시와 상태 갱신]
+    C --> D[HSV 칸 분류 및 이력 투표]
+    C --> E[로봇 중심과 방향 추출]
+    E -->|로봇이 가린 칸 제외| D
+    D --> F[관측 데이터]
     E --> F
-    F --> G[맵과 게임 상태 저장]
-    F --> H[실시간 관측값 내보내기]
+    F --> G[state.json]
+    F --> H[monitor.json 및 미리보기]
 ```
 
-### 게임판 행렬 읽기
+1. 보드 마커 0–3으로 게임판 위치를 찾고 원근 변환을 안정화한다. 기본 설정의 초기 안정화 구간은 12프레임이다.
+2. 로봇 마커 10의 자세를 추출한다. 로봇이 가린 칸에는 새 색상 표본을 넣지 않는다.
+3. 좌표 변환이 유효하고 미분류 칸이 없는 동일한 맵이 기본 3프레임 연속 관측되면 색상 행렬을 잠근다. 맵을 잠근 뒤에도 로봇 추적은 계속된다.
+4. 자동 잠금 조건은 `--lock-frames N`으로 조정한다. 0이면 자동 잠금을 사용하지 않는다. `--map`은 지정한 지도를 즉시 잠그지만 좌표 변환이 유효해질 때까지 `map_valid`는 거짓이다.
+5. 입력 해상도가 달라지면 인식 이력을 초기화한다. 보드 이동으로 좌표계가 무효화되거나 읽기 오류가 발생하면 오류 상태를 기록하고 종료한다. 배치를 확인한 후 재시작한다.
 
-`matrix[row][col]`은 좌상단을 `[0][0]`으로 사용한다. 행은 아래로, 열은 오른쪽으로 증가한다. 5×5 게임판의 중앙은 `matrix[2][2]`다.
+**처음에는 로봇을 제외한 게임판 전체를 보여 주는 편이 좋다.** 로봇 밑의 색상을 한 번도 보지 못하면 미분류 값이 남을 수 있다. 이미 확정된 맵이 있으면 `--map`을 사용한다.
 
-| 코드 | 레이블 | 의미 |
-|---:|---|---|
-| -1 | UNKNOWN | 미확정 |
-| 0 | OFF | 꺼진 칸 |
-| 1 | RED_OBSTACLE | 빨간 장애물 |
-| 2 | WHITE_PATH | 흰색 이동 경로 |
-| 3 | GREEN_GOAL | 초록색 목표 |
-| 4 | BLUE_COIN | 파란색 수집 대상 |
+## 3. 내부 파일
 
-## 4. 다음 모듈과 연결할 때
+| 경로 | 역할 |
+|---|---|
+| [main.py](main.py) | 입력 선택, 프레임 취득 시각, 파일 발행, 종료 처리 |
+| [vision.py](vision.py) | `Vision.process()`, 맵 잠금과 유효성, 프레임과 세션 관리 |
+| [vision_core.py](vision_core.py) | 기존 `Dashboard/main.py`에서 분리한 설정, `MapReader`, `locate_robot_multi`, `read_one_frame`, 합성 영상과 진단용 오버레이 함수 |
+| [Mapper/aruco_detector.py](Mapper/aruco_detector.py) | 마커 검출 및 추적 품질 계산 |
+| [Mapper/homography.py](Mapper/homography.py) · [stable_geometry.py](Mapper/stable_geometry.py) | 보드 변환행렬 계산, 가림 시 이전 기하 정보 검증 |
+| [Mapper/robot_pose_geometry.py](Mapper/robot_pose_geometry.py) · [board_setup.py](Mapper/board_setup.py) | 마커 중심과 방향 계산, 꼭짓점 순서와 위치 검증 |
+| [Calibration/](Calibration/) | 렌즈 왜곡 보정과 마커 높이 보정, 기존 장비 설정 |
+| [config_5x5.json](config_5x5.json) | 기본 5×5 판, 마커 ID, 칸 크기, 색 분류 기준과 보정 옵션 |
+| [performance.py](performance.py) | OpenCV 스레드 및 처리 주기 관련 설정 |
+| [markers/](markers/) | 인쇄용 마커와 시트 |
+| [output/](output/) | 예제 맵 `exam.json`, `expert.json`과 실행 중 생성되는 `live/` |
+| [tests/](tests/) | 인식, 맵 고정, 마커 가림, 상태 무효화와 성능 관련 회귀 테스트 |
 
-- **2_PathPlanner** — `state.json`의 `map_locked`, `capture_status`, `matrix`, `robot`을 함께 확인한다. 미확정 칸을 이동 가능한 칸으로 간주하지 않는다.
-- **3_Observer** — `observer_state.json`의 `capture_s`, `frame_index`, `robot`, `tracking_quality`를 확인한다. 이전 프레임이 반복되면 새 관측값으로 처리하지 않는다.
+## 4. 다른 모듈에서 사용할 데이터
 
-첫 통합 단계에서는 보드의 네 모서리와 로봇의 실제 방향을 화면과 대조한 뒤, 경로 계획기가 반환한 칸을 같은 영상 위에 표시한다.
+`1_Vision/output/live/state.json`은 처리된 최신 관측 한 건이다. 이력 파일이 아니며, 프레임마다 임시 파일을 쓴 뒤 교체한다. `monitor.json`은 최대 약 10 Hz로 동일 시점의 관측값과 미리보기 JPEG를 담는다. `--out`으로 폴더를 바꾸면 GUI에도 같은 경로를 `--input`으로 전달한다.
+
+| 필드 | 뜻과 사용 조건 |
+|---|---|
+| `schema`, `session`, `source` | `kkwak-vision-v1`, 실행별 식별자, camera / video / demo |
+| `frame_index`, `capture_s` | 프레임 순번과 PC 단조 시계 기준 취득 시각(초). 영상 파일은 재생 중 읽은 시각이다. |
+| `capture_status` | starting / ok / stopped / ended / error. ok 이외에는 자세를 사용하지 않는다. |
+| `matrix`, `grid_shape` | 정수 격자와 [행 수, 열 수]. 왼쪽 위가 [0, 0]이다. |
+| `map_version`, `map_valid`, `map_locked` | 지도 변경 번호, 완전한 지도와 유효 좌표계 여부, 색상 업데이트 잠금 여부 |
+| `homography_status`, `geometry_invalid` | 좌표계 상태와 보드 재설정 필요 여부 |
+| `robot_detected`, `pose_valid` | 마커 검출 여부와 보드 내부에서 사용 가능한 자세 여부 |
+| `robot` | 미검출 시 null. 검출 시 아래 좌표와 보정 정보를 제공한다. |
+| `camera_calibrated` | 렌즈 보정값을 적용했는지 표시한다. |
+
+**위치 단위** — `robot.x_cells`는 왼쪽 경계에서 오른쪽으로, `robot.y_cells`는 위쪽 경계에서 아래로 잰 연속 좌표다. 단위는 칸이다. `row`, `col`은 정수 칸 번호이며 `heading_deg_clockwise_from_up`은 위 0°, 오른쪽 90°, 아래 180°, 왼쪽 270°다. 중앙 원점의 미터 단위가 필요하면 5×5, 한 칸 14 cm 기준으로 `x_m = (x_cells - 2.5) * 0.14`, `y_m = (2.5 - y_cells) * 0.14`를 적용한다.
+
+| 코드 | -1 | 0 | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|---|---|
+| 의미 | 미분류 | 꺼짐 | 장애물 | 경로 | 목표 | 수집 대상 |
+
+- **PathPlanner 연결 예정** — 유효하고 잠긴 맵, 시작 칸과 방향을 읽는다. 맵이 바뀌면 기존 경로의 유효성을 다시 검사한다.
+- **Observer 연결 예정** — 시각, 위치, 방향과 유효성 플래그를 사용한다. 수신 측에서 세션 변경, 중복 프레임, 지연, 비정상 종료로 남은 파일을 검사해야 한다. 기존 Studio의 공유 메모리 프로토콜과 다른 형식이다.
+- **실기체 제어** — 이 패키지에는 제어 코드가 없다. 데모와 영상은 시험 입력이며 실제 구동에 사용하지 않는다. GUI 갱신 주기를 제어 주기로 사용하지 않는다.
+
+### 파일 없이 같은 프로세스에서 호출
+
+아래 코드는 `1_Vision/`에서 실행하는 예시다. 프레임 사이에 동일한 `Vision` 인스턴스를 유지해야 이력과 맵이 보존된다.
+
+```python
+import time
+from vision import Vision
+
+vision = Vision(source="demo")
+frame, state = vision.demo(time.perf_counter)
+print(state["matrix"], state["robot"])
+# 카메라 연동 시 Vision(source="camera")를 한 번 생성한 뒤
+# 관측마다 state = vision.process(bgr_frame, capture_s) 호출
+```
+
+## 5. 보정 및 테스트
+
+기존 보정 파일은 원래 촬영 환경의 자료다. 카메라 또는 배치를 변경한 경우 `--raw`로 먼저 비교하고 필요하면 [별도 보정 도구](../0_GUI/README.md)를 사용한다. 렌즈 보정은 `--calibration 경로`, 맵·높이 설정은 `--config 경로`로 교체한다. 카메라 보정 파일과 현재 영상의 종횡비가 다르면 원본 보정 코드가 입력을 거부할 수 있다.
+
+```bash
+python -m unittest discover -s 1_Vision/tests
+```
+
+합성 데모의 기준값은 5×5, 현재 칸 (2, 1), 방향 0°다. 입력 ZIP의 보정 촬영 이미지와 백업, 이전 실행의 임시 상태, Python 캐시는 배포본에서 제외했다. 기존 프로젝트의 보정 원본은 별도로 보관한다.

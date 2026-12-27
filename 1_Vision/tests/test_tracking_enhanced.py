@@ -1,3 +1,6 @@
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import unittest,sys
 from pathlib import Path
 from unittest.mock import patch
@@ -24,7 +27,7 @@ class EnhancedTracking(unittest.TestCase):
 
 class SecondaryMarkerTests(unittest.TestCase):
     def test_secondary_requires_calibration_and_is_genuine(self):
-        from test_regressions import gui
+        import vision_core as gui
         config=gui.read_config(None)
         corners=np.array([[270,270],[330,270],[330,330],[270,330]],dtype=np.float32)
         self.assertIsNone(gui.locate_robot_multi({11:corners},np.eye(3),config))

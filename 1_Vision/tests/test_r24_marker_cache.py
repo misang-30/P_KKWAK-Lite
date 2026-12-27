@@ -1,6 +1,10 @@
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import itertools, unittest
 import numpy as np
-from test_regressions import gui, BoardTracker
+import vision_core as gui
+from homography import BoardTracker
 
 class MarkerCacheTests(unittest.TestCase):
     def setUp(self):

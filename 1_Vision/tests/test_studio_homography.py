@@ -1,7 +1,11 @@
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import unittest,time
 from unittest.mock import patch
 import numpy as np,cv2
-from test_regressions import gui,BoardTracker
+import vision_core as gui
+from homography import BoardTracker
 from stable_geometry import fit_measured_corners,checked_geometry
 
 class StudioGeometryTests(unittest.TestCase):
