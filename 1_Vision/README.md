@@ -19,7 +19,7 @@ conda activate kkwak
 python -m pip install -r 1_Vision/requirements.txt
 ```
 
-기본 대시보드는 위 명령으로 실행한다. 웹캠은 `python 0_GUI/main.py` 실행 후 **카메라 시작**을 누른다. 아래 명령은 GUI 없이 Vision만 실행할 때 사용한다.
+기본 대시보드는 위 명령으로 실행한다. 웹캠은 `python 0_GUI/main.py` 실행 후 **카메라 연결**을 누른다. 아래 명령은 GUI 없이 Vision만 실행할 때 사용한다.
 
 | 입력 | 명령 |
 |---|---|
@@ -31,6 +31,16 @@ python -m pip install -r 1_Vision/requirements.txt
 | 인식 결과만 기록 | `python 1_Vision/main.py --camera 0 --no-preview` |
 
 Vision 단독 실행 중 간이 화면이 필요하면 두 번째 터미널에서 같은 환경을 활성화하고 `python 0_GUI/monitor.py`를 실행한다. 카메라 종료는 Vision 터미널에서 Ctrl+C로 한다. 같은 출력 디렉터리에는 한 번에 한 프로세스만 기록한다.
+
+## 대시보드와 공유하는 설정 및 결과
+
+[대시보드 사용법](../0_GUI/README.md)에서 자동·수동 전환과 사용자 조작 순서를 확인한다. 기본 GUI는 config.json에서 통신 선택과 보정값을 복원한다. 고정 마커의 ID는 기존 Vision 설정을 사용한다. 통신 설정은 아직 제어기와 연결되지 않는다.
+
+- `output/map.json`은 맵 읽기로 확정한 2차원 행렬이다. 맵 초기화는 이 파일과 점수를 지운다.
+- `output/calibration/`에 렌즈 보정 파일과 촬영 자료를 저장한다. 기존 웹캠 보정 파일은 렌즈 보정 적용에서 선택할 수 있다.
+- `output/debug/`에 개발자 탭의 결과를 저장한다. 대시보드 옵션 `--auto-export`와 `--observer-export`는 각각 카메라 상태와 관측 JSON을 output에 쓴다.
+- 수동 모드에서는 네 꼭짓점을 확정하기 전까지 자동 마커 경계를 사용하지 않는다. 마커 대각선 교점에 높이 보정을 적용한 후 X와 Y 오프셋(cm)을 각각 칸 가로와 세로(cm)로 나누어 더한다. 이때 로봇 방향은 사용하지 않는다. 그 다음 맵 내부 여부와 행, 열을 계산한다.
+- 아래의 live 경로와 별도 모니터는 Vision 단독 실행에만 해당한다.
 
 ## 2. 처리 흐름
 

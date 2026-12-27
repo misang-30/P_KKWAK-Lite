@@ -137,9 +137,9 @@
     "camera_azimuth_deg": 180.0,
     "cell_width_cm": 14.0,
     "cell_height_cm": 14.0,
-    "marker_centered": true,
-    "marker_forward_offset_cm": 0.0,
-    "marker_right_offset_cm": 0.0
+    "robot_height_cm": null,
+    "offset_x_cm": 0.0,
+    "offset_y_cm": 0.0
   },
   "auto_export": true,
   "observer_export": true,

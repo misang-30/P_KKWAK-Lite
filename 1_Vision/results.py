@@ -61,3 +61,13 @@ def save_output(directory: Path, map_reader: MapReader, board: BoardTracker,
     return state
 
 
+
+def save_map_snapshot(directory, reader, mode):
+    """Only a validated operator snapshot is published at the output root."""
+    matrix = [list(row) for row in reader.terrain]
+    save_json(directory / "map.json", {
+        "timestamp": now_iso(), "mode": mode,
+        "grid_shape": [reader.rows,reader.cols],
+        "legend": {str(k):v for k,v in COLOR_NAMES.items()},
+        "matrix":matrix,"matrix_labels":reader.labels()})
+    return matrix

@@ -54,7 +54,7 @@ from vision_core import (
     terrain_cell_is_valid,
 )
 
-from results import save_output
+from results import save_output, save_map_snapshot
 from capture import open_source
 
 class CvGameApp:
@@ -86,8 +86,8 @@ class CvGameApp:
         self._selection_points = []
         self._selection_overlay = None
         self.root.title(f"꽥꽥이 스튜디오 | CVgame · {config['grid_rows']}×{config['grid_cols']} 맵 인식")
-        self.root.geometry("1420x940")
-        self.root.minsize(1120, 800)
+        self.root.geometry(f"{min(1440, root.winfo_screenwidth()-36)}x{min(875,root.winfo_screenheight()-95)}")
+        self.root.minsize(1024, 620)
 
         # 분석 객체를 최초 1회 생성하고, 입력 소스가 바뀌면 상태를 적절히 초기화한다.
         self.detector = MarkerDetector(config["aruco_dictionary"])
@@ -117,7 +117,7 @@ class CvGameApp:
 
         # tkinter StringVar는 GUI에 보이는 설명과 내부 상태를 자동 연결한다.
         self.camera_var = tk.StringVar(value=str(camera_index))
-        self.status_var = tk.StringVar(value="대기: 카메라 시작 / 이미지 열기 / 데모 실행")
+        self.status_var = tk.StringVar(value="카메라를 연결하거나 개발자 탭에서 테스트 입력을 선택하세요.")
         self.calib_var = tk.StringVar(value="렌즈 보정 OFF: 내 카메라의 보정 JSON만 불러오세요.")
         self.board_var = tk.StringVar(value="호모그래피: missing")
         self.robot_var = tk.StringVar(value="로봇: 검출되지 않음")
@@ -128,9 +128,10 @@ class CvGameApp:
             value="" if geometry.get("camera_height_cm") is None
             else str(geometry.get("camera_height_cm"))
         )
+        self.robot_height_var = tk.StringVar(value=str(geometry.get("robot_height_cm") or ""))
         self.marker_height_var = tk.StringVar(
-            value="" if geometry.get("marker_height_cm") is None
-            else str(geometry.get("marker_height_cm"))
+            value="" if geometry.get("use_robot_height") or geometry.get("marker_height_cm") is None
+            else str(geometry["marker_height_cm"])
         )
         self.camera_angle_var = tk.StringVar(
             value=str(geometry.get("angle_from_vertical_deg", 47.5))
@@ -144,20 +145,22 @@ class CvGameApp:
         self.cell_height_cm_var = tk.StringVar(
             value=str(geometry.get("cell_height_cm", 14.0))
         )
-        self.marker_centered_var = tk.BooleanVar(
-            value=bool(geometry.get("marker_centered", True))
-        )
-        self.marker_forward_offset_var = tk.StringVar(
-            value=str(geometry.get("marker_forward_offset_cm", 0.0))
-        )
-        self.marker_right_offset_var = tk.StringVar(
-            value=str(geometry.get("marker_right_offset_cm", 0.0))
-        )
+        self.offset_x = tk.StringVar(value=str(geometry.get("offset_x_cm", 0)))
+        self.offset_y = tk.StringVar(value=str(geometry.get("offset_y_cm", 0)))
+        self.map_mode = tk.StringVar(value="auto")
+        self._saved_map = None
+        self._last_frame = None
+        self._input_kind = "대기"
+        self._times = deque(maxlen=30)
+        self.link = dict(mode="USB",port="",baud=115200,host="192.168.4.1",udp=42120)
+        self.link.update(config.get("communication") or {})
+        self._last_live_gui = -1e9
         self.geometry_status_var = tk.StringVar(
             value="중심보정 ON: 자세 계산 대기"
             if geometry.get("enabled", False) else "중심보정 OFF"
         )
         self._build_gui()
+        self._sync_lock_button()
         self._refresh_matrix()
         self._try_load_default_calibration()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -172,137 +175,73 @@ class CvGameApp:
         style.configure('TLabelframe.Label',background='#eef2f7',foreground='#213d53',font=('Malgun Gothic',10,'bold'))
         style.configure('TButton',font=('Malgun Gothic',9),padding=(7,4))
         self.root.configure(background='#eef2f7')
-        outer = ttk.Frame(self.root, padding=12)
+        outer = ttk.Frame(self.root, padding=10)
         outer.pack(fill="both", expand=True)
 
         header=tk.Frame(outer,bg='#17354a',padx=14,pady=9)
         header.pack(fill='x',pady=(0,8))
         tk.Label(header,text='CVgame  /  맵 인식 및 보정',font=('Malgun Gothic',15,'bold'),bg='#17354a',fg='white').pack(side='left')
-        tk.Label(header,text='좌표계 검증  ·  실시간 관측  ·  5×5',font=('Malgun Gothic',10),bg='#17354a',fg='#b9d9e7').pack(side='right')
-        # 첫 줄: 카메라 관련 제어. 카메라 번호는 Windows USB카메라에 따라 0/1/2.
-        bar1 = ttk.Frame(outer)
-        bar1.pack(fill="x", pady=(0, 6))
-        ttk.Label(bar1, text="카메라 번호:").pack(side="left")
-        ttk.Entry(bar1, textvariable=self.camera_var, width=4).pack(side="left", padx=(4, 10))
-        ttk.Button(bar1, text="카메라 시작", command=self.start_camera).pack(side="left", padx=2)
-        ttk.Button(bar1, text="영상 열기", command=self.open_video).pack(side="left", padx=2)
-        ttk.Button(bar1, text="사진 열기", command=self.open_image).pack(side="left", padx=2)
-        ttk.Button(bar1, text="입력 중지", command=self.stop_source).pack(side="left", padx=2)
-        ttk.Button(bar1, text="데모 테스트", command=self.show_demo).pack(side="left", padx=2)
-        ttk.Button(bar1, text="보정 JSON 불러오기", command=self.load_calibration).pack(side="left", padx=12)
-        ttk.Button(
-            bar1,
-            text="렌즈 보정 시작 (9×7, 25mm)",
-            command=self.start_lens_calibration,
-        ).pack(side="left", padx=2)
-
-        # 둘째 줄: 색상맵의 잠금/불러오기/저장. 실시간 로봇 추적과 맵 고정은 독립.
-        bar2 = ttk.Frame(outer)
-        bar2.pack(fill="x", pady=(0, 8))
-        self.lock_button = ttk.Button(bar2, text="맵 잠금", command=self.toggle_lock)
-        self.lock_button.pack(side="left", padx=2)
-        ttk.Button(bar2, text="맵 초기화", command=self.reset_map).pack(side="left", padx=2)
-        ttk.Button(bar2, text="기존 맵 불러오기", command=self.load_map).pack(side="left", padx=2)
-        ttk.Button(bar2, text="결과 저장", command=self.save_results).pack(side="left", padx=2)
-        ttk.Button(bar2, text="저장 폴더 변경", command=self.change_output_dir).pack(side="left", padx=2)
-        ttk.Label(bar2, textvariable=self.calib_var, foreground="#376D83").pack(side="left", padx=12)
-
-        bar3 = ttk.Frame(outer)
-        bar3.pack(fill="x", pady=(0, 6))
-        ttk.Button(bar3, text="맵 영역 4점 지정", command=self.begin_corner_selection).pack(side="left", padx=2)
-        ttk.Button(bar3, text="선택 취소", command=self.cancel_corner_selection).pack(side="left", padx=2)
-        ttk.Button(bar3, text="마커 자동 모드", command=self.use_marker_mode).pack(side="left", padx=2)
-        ttk.Button(bar3, text="마커 배치 설정", command=self.edit_marker_setup).pack(side="left", padx=2)
-        ttk.Button(bar3, text="정밀 보정 설정", command=self.edit_homography_profile).pack(side="left", padx=2)
-        ttk.Button(bar3, text="렌즈 보정 끄기", command=self.disable_calibration).pack(side="left", padx=2)
-        ttk.Label(bar3, text="4점: 좌상 → 우상 → 우하 → 좌하").pack(side="left", padx=10)
-
-        # 실제 높이 기반 로봇 중심 보정. Enter/포커스 이동 또는 적용 버튼으로
-        # 현재 프레임부터 즉시 반영하고 config_5x5.json에도 저장한다.
-        bar4 = ttk.LabelFrame(outer, text="로봇 실제 중심 자동 보정 (cm)", padding=(5, 3))
-        bar4.pack(fill="x", pady=(0, 6))
-        geometry_fields = [
-            ("카메라 높이", self.camera_height_var),
-            ("ArUco 높이", self.marker_height_var),
-            ("색상칸 가로", self.cell_width_cm_var),
-            ("색상칸 세로", self.cell_height_cm_var),
-        ]
-        geometry_entries = []
-        for label_text, variable in geometry_fields:
-            ttk.Label(bar4, text=label_text).pack(side="left", padx=(5, 2))
-            entry = ttk.Entry(bar4, textvariable=variable, width=6)
-            entry.pack(side="left", padx=(0, 4))
-            geometry_entries.append(entry)
-        ttk.Checkbutton(
-            bar4,
-            text="ArUco가 중심 바로 위",
-            variable=self.marker_centered_var,
-            command=lambda: self.apply_geometry_settings(show_errors=False),
-        ).pack(side="left", padx=5)
-        ttk.Label(bar4, text="앞 오프셋").pack(side="left", padx=(5, 2))
-        forward_entry = ttk.Entry(
-            bar4, textvariable=self.marker_forward_offset_var, width=5
-        )
-        forward_entry.pack(side="left", padx=(0, 4))
-        ttk.Label(bar4, text="오른쪽 오프셋").pack(side="left", padx=(5, 2))
-        right_entry = ttk.Entry(
-            bar4, textvariable=self.marker_right_offset_var, width=5
-        )
-        right_entry.pack(side="left", padx=(0, 4))
-        geometry_entries.extend([forward_entry, right_entry])
-        for entry in geometry_entries:
-            entry.bind(
-                "<Return>",
-                lambda _event: self.apply_geometry_settings(show_errors=True),
-            )
-            entry.bind(
-                "<FocusOut>",
-                lambda _event: self.apply_geometry_settings(show_errors=False),
-            )
-        ttk.Button(
-            bar4, text="자동 자세(PnP) 적용",
-            command=lambda: self.apply_geometry_settings(show_errors=True),
-        ).pack(side="left", padx=6)
-        ttk.Button(bar4, text="보정 끄기", command=self.disable_geometry_correction).pack(
-            side="left", padx=2
-        )
-        ttk.Label(
-            bar4, textvariable=self.geometry_status_var, foreground="#7A3E00"
-        ).pack(side="left", padx=8)
-
-        # 팀 공유 기하식: 카메라가 보드 중심을 바라본다는 조건에서
-        # 수직 기준 각도와 카메라가 놓인 방향으로 직하점 C를 계산한다.
-        bar5 = ttk.LabelFrame(outer, text="카메라 각도 기반 로봇 높이·시차 보정", padding=(5, 3))
-        bar5.pack(fill="x", pady=(0, 6))
-        ttk.Label(bar5, text="수직 기준 각도°").pack(side="left", padx=(5, 2))
-        ttk.Entry(bar5, textvariable=self.camera_angle_var, width=6).pack(
-            side="left", padx=(0, 6)
-        )
-        ttk.Label(bar5, text="카메라 방향°").pack(side="left", padx=(5, 2))
-        ttk.Entry(bar5, textvariable=self.camera_azimuth_var, width=6).pack(
-            side="left", padx=(0, 6)
-        )
-        ttk.Label(
-            bar5,
-            text="방향: 위=0  오른쪽=90  아래(4행 바깥)=180  왼쪽=270",
-        ).pack(side="left", padx=6)
-        ttk.Button(
-            bar5,
-            text="각도·높이 보정 적용",
-            command=lambda: self.apply_angle_height_settings(show_errors=True),
-        ).pack(side="left", padx=8)
-        ttk.Label(
-            bar5,
-            text="※ 높이는 대각선 거리가 아니라 바닥까지의 수직 거리",
-            foreground="#8A3A20",
-        ).pack(side="left", padx=6)
+        tk.Label(header,textvariable=self.geometry_status_var,font=('Malgun Gothic',10),bg='#17354a',fg='#b9d9e7').pack(side='right')
+        style.configure("TNotebook.Tab", font=("Malgun Gothic",10,"bold"), padding=(16,5))
+        style.configure("Accent.TButton", foreground="white", background="#116D67")
+        style.map("Accent.TButton", foreground=[("disabled","#334857")], background=[("disabled","#c9dade"),("active","#145953")])
+        style.configure("TNotebook", background="#eef2f7", borderwidth=0)
+        style.map("TNotebook.Tab", background=[("selected","#17354a"),("!selected","#dbe5ef")],
+                  foreground=[("selected","white"),("!selected","#254258")])
+        self.tabs = ttk.Notebook(outer)
+        self.tabs.pack(fill="x", pady=(0,6))
+        dash, dev = ttk.Frame(self.tabs, padding=6), ttk.Frame(self.tabs, padding=6)
+        self.tabs.add(dash, text="대시보드")
+        self.tabs.add(dev, text="개발자")
+        def button(parent, label, fn, accent=False):
+            b = ttk.Button(parent, text=label, command=fn,
+                           style="Accent.TButton" if accent else "TButton")
+            b.pack(side="left", padx=3)
+            return b
+        bar = ttk.Frame(dash)
+        bar.pack(fill="x", pady=(0,5))
+        ttk.Label(bar,text="카메라 번호").pack(side="left",padx=4)
+        ttk.Entry(bar,textvariable=self.camera_var,width=4).pack(side="left",padx=3)
+        button(bar,"카메라 연결",self.start_camera,True)
+        button(bar,"카메라 중지",self.stop_source)
+        button(bar,"렌즈 보정 시퀀스",self.start_lens_calibration)
+        button(bar,"렌즈 보정 적용",self.load_calibration)
+        button(bar,"렌즈 보정 해제",self.disable_calibration)
+        button(bar,"로봇 중심 보정",self.edit_robot_height)
+        button(bar,"통신 설정",self.edit_link)
+        bar = ttk.Frame(dash)
+        bar.pack(fill="x")
+        ttk.Label(bar,text="맵 모드").pack(side="left",padx=4)
+        for name, value in [("자동","auto"), ("수동","manual")]:
+            ttk.Radiobutton(bar, text=name, variable=self.map_mode, value=value,
+                            command=self.change_mode).pack(side="left",padx=6)
+        self.corner_button=button(bar,"맵 영역 4점 지정",self.begin_corner_selection)
+        self.read_button=button(bar,"맵 읽기",self.read_map,True)
+        self.lock_button=button(bar,"맵 잠금",self.lock_map)
+        button(bar,"맵 초기화",self.reset_map)
+        ttk.Label(bar,text="좌상 → 우상 → 우하 → 좌하",foreground="#426079").pack(side="left",padx=8)
+        actions=ttk.Frame(dev)
+        actions.pack(side="left",padx=4)
+        button(actions,"영상 열기",self.open_video)
+        button(actions,"사진 열기",self.open_image)
+        button(actions,"데모 테스트",self.show_demo,True)
+        button(actions,"결과 저장",self.save_results)
+        ttk.Label(dev,text="숫자 행렬",font=("Malgun Gothic",10,"bold")).pack(side="left",padx=14)
+        self.matrix_text=tk.Text(dev,height=self.reader.rows,width=self.reader.cols*4+2,
+            font=("Consolas",9),bg="#162e40",fg="#cef6ed",state="disabled",wrap="none",relief="flat")
+        self.matrix_text.pack(side="left")
+        ttk.Label(dev,text="결과 저장 위치\n1_Vision/output/debug",justify="left").pack(side="left",padx=16)
+        self.telemetry=tk.Label(outer, text="",anchor="w",padx=10,pady=7,
+            bg="#17354a",fg="#e5f8ff",font=("Malgun Gothic",9,"bold"))
+        self.telemetry.pack(side="bottom",fill="x")
+        ttk.Label(outer,textvariable=self.status_var,foreground="#116B58").pack(side="bottom",anchor="w",pady=4)
 
         # 각 영역은 ttk.LabelFrame로 구분; 별도의 OpenCV imshow 창 없이 한 화면에 표시.
         panels = ttk.Frame(outer)
         panels.pack(fill="both", expand=True)
-        panels.columnconfigure(0, weight=5)
-        panels.columnconfigure(1, weight=4)
-        panels.columnconfigure(2, weight=3)
+        panels.columnconfigure(0, weight=5, uniform="pane")
+        panels.columnconfigure(1, weight=4, uniform="pane")
+        panels.columnconfigure(2, weight=4, uniform="pane")
         panels.rowconfigure(0, weight=1)
 
         camera_box = ttk.LabelFrame(panels, text="1. 원본 영상 + ArUco 검출")
@@ -311,6 +250,7 @@ class CvGameApp:
                                      bg="#1B222B", fg="white", font=("Arial", 12))
         self.camera_label.pack(fill="both", expand=True, padx=6, pady=6)
         self.camera_label.bind("<Button-1>", self.on_corner_click)
+        self.camera_label.bind("<Button-3>", self.undo_corner)
         self.root.bind("<Escape>", lambda event: self.cancel_corner_selection())
 
         rectified_box = ttk.LabelFrame(panels, text="2. 호모그래피 정면 보정")
@@ -324,7 +264,7 @@ class CvGameApp:
         ttk.Label(matrix_box, text="행(row): 위→아래 / 열(col): 왼쪽→오른쪽",
                   justify="center").pack(pady=(10, 3))
         matrix_area = ttk.Frame(matrix_box)
-        matrix_area.pack(padx=6, pady=8, fill="x")
+        matrix_area.pack(padx=6, pady=4, fill="both",expand=True)
         self.cells: list[list[tk.Label]] = []
         for r in range(self.reader.rows):
             row_widgets: list[tk.Label] = []
@@ -334,7 +274,7 @@ class CvGameApp:
                 cell_label = tk.Label(matrix_area, text="?", bg="#777777", fg="white",
                                       relief="ridge", borderwidth=2,
                                       font=("Consolas", 12, "bold"),
-                                      height=2, width=3)
+                                      height=1, width=3)
                 cell_label.grid(row=r, column=c, padx=2, pady=2, sticky="nsew")
                 row_widgets.append(cell_label)
             self.cells.append(row_widgets)
@@ -345,23 +285,45 @@ class CvGameApp:
         ttk.Label(matrix_box, textvariable=self.board_var, font=("Arial", 10)).pack(pady=5)
         ttk.Label(matrix_box, textvariable=self.robot_var,
                   font=("Arial", 10, "bold"), wraplength=300).pack(pady=5)
-        ttk.Label(matrix_box, textvariable=self.collection_var,
-                  foreground="#175AA8", font=("Arial", 11, "bold")).pack(pady=4)
-        ttk.Label(matrix_box, text="숫자 행렬 (row-major)").pack(pady=(10, 0))
-        self.matrix_text = tk.Text(matrix_box, height=6, width=26, wrap="none",
-                                   font=("Consolas", 11), state="disabled")
-        self.matrix_text.pack(fill="x", padx=9, pady=5)
+        score = tk.Frame(matrix_box,bg="#163953",pady=7)
+        score.pack(fill="x",padx=6,pady=5)
+        self.scores=[]
+        for i,name in enumerate(("전체 코인","획득","남은 코인","진행률")):
+            score.columnconfigure(i,weight=1,uniform="score")
+            tk.Label(score,text=name,bg="#163953",fg="#c1d8ed",font=("Malgun Gothic",9)).grid(row=0,column=i)
+            value=tk.Label(score,text="0",bg="#163953",fg="#79e5d5",font=("Consolas",14,"bold"))
+            value.grid(row=1,column=i)
+            self.scores.append(value)
+        self._refresh_status()
 
-        # 아래 상태 표시줄. 보정 경고 및 저장 경로를 계속 보여준다.
-        ttk.Separator(outer).pack(fill="x", pady=(7, 3))
-        ttk.Label(outer, textvariable=self.status_var, foreground="#116B58").pack(anchor="w")
-        ttk.Label(outer, textvariable=self.path_var).pack(anchor="w")
+    def _refresh_status(self):
+        camera = isinstance(self._capture_source,int)
+        source = ("연결" if self.cap else "재연결 중") if camera else self._input_kind
+        times = self._times
+        fps = ((len(times)-1)/(times[-1]-times[0])
+               if len(times)>1 and times[-1]>times[0] and time.perf_counter()-times[-1]<1 else 0.)
+        pose = None if self._selecting_corners else self.robot
+        pos, angle, tracked = "—","—","미검출"
+        if pose and pose["inside_board"]:
+            pos=f"({pose['row']}, {pose['col']})"
+            angle=f"{pose['heading_deg_clockwise_from_up']:.1f}°"
+            tracked="검출"
+        elif pose:
+            tracked="맵 밖"
+        mode = "수동" if self.map_mode.get()=="manual" else "자동"
+        state = "잠금" if self.reader.locked else ("저장됨" if self._saved_map else "미리보기")
+        self.telemetry.configure(text="     |     ".join([
+            f"입력  {source}", f"{fps:.1f} FPS", "렌즈  "+("ON" if self.calibration else "OFF"),
+            f"맵  {mode} · {state}", f"로봇  {tracked}", f"위치  {pos}", f"방향  {angle}", f"통신  {self.link['mode']} · 미연동"]))
+        self._status_timer=self.root.after(200,self._refresh_status)
 
     def _reset_source(self):
         """새 입력에는 새 좌표계·색상맵을 사용한다. 데모 잠금도 해제한다."""
         self._reset_geometry()
         self.reader = MapReader(self.config)
         self._reset_blue_collection()
+        if hasattr(self,"_times"):
+            self._times.clear()
         self._last_frame = None
         self._last_preview_frame = None
         self._visual_state = {}
@@ -426,191 +388,191 @@ class CvGameApp:
         saved["robot_height_correction"] = {"enabled": False}
         save_json(self.config_path, saved)
 
-    def apply_geometry_settings(self, *, show_errors: bool = True) -> bool:
-        """Apply height/size entries immediately and persist them."""
+    def edit_link(self):
+        from ipaddress import IPv4Address
+        import re
+        dialog = tk.Toplevel(self.root)
+        dialog.title("통신 설정")
+        dialog.transient(self.root)
+        form = ttk.Frame(dialog,padding=18)
+        form.pack()
+        fields={k:tk.StringVar(value=str(v)) for k,v in self.link.items()}
+        entries={}
+        def switch():
+            for key,entry in entries.items():
+                active=(key in ("port","baud"))==(fields["mode"].get()=="USB")
+                entry.configure(state="normal" if active else "disabled")
+        for i,kind in enumerate(("USB","Wi-Fi")):
+            ttk.Radiobutton(form,text=kind,variable=fields["mode"],value=kind,command=switch).grid(row=0,column=i,pady=8)
+        for i,(key,name) in enumerate([("port","USB 포트 (예 COM3)"),("baud","Baud rate"),
+                                       ("host","로봇 IPv4"),("udp","UDP 포트")],1):
+            ttk.Label(form,text=name).grid(row=i,column=0,pady=4,sticky="w")
+            entries[key]=ttk.Entry(form,textvariable=fields[key],width=18)
+            entries[key].grid(row=i,column=1,padx=8)
+        switch()
+        note=tk.StringVar(value="설정만 저장합니다. 장치 연결과 명령 전송은 미연동입니다.")
+        ttk.Label(form,textvariable=note,foreground="#116B58",wraplength=360).grid(row=5,columnspan=2,pady=10)
+        def save():
+            values=dict(self.link,mode=fields["mode"].get())
+            try:
+                if values["mode"]=="USB":
+                    port=fields["port"].get().strip().upper()
+                    if port and not re.fullmatch(r"COM[1-9][0-9]*",port):
+                        raise ValueError("COM3 형식으로 입력하거나 비워 두세요.")
+                    baud=int(fields["baud"].get())
+                    if baud<=0:
+                        raise ValueError("전송 속도는 양수여야 합니다.")
+                    values.update(port=port,baud=baud)
+                else:
+                    udp=int(fields["udp"].get())
+                    if not 1<=udp<=65535:
+                        raise ValueError("UDP 포트 범위는 1~65535입니다.")
+                    values.update(host=str(IPv4Address(fields["host"].get().strip())),udp=udp)
+                settings=dict(self.config,communication=values,robot_height_correction={"enabled":False})
+                save_json(self.config_path,{k:v for k,v in settings.items() if not k.startswith("_")})
+            except (ValueError,OSError) as exc:
+                note.set(f"설정 확인 · {exc}")
+                return
+            self.link=self.config["communication"]=values
+            self.status_var.set(f"{values['mode']} 설정 저장 완료 · 실제 통신은 미연동")
+            dialog.destroy()
+        ttk.Button(form,text="저장",command=save).grid(row=6,column=0)
+        ttk.Button(form,text="취소",command=dialog.destroy).grid(row=6,column=1)
+        dialog.grab_set()
+
+    def edit_robot_height(self):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("로봇 중심 보정")
+        dialog.transient(self.root)
+        form = ttk.Frame(dialog, padding=16)
+        form.pack()
+        fields = [
+            ("카메라 높이 (cm)", self.camera_height_var),
+            ("로봇 높이 (cm)", self.robot_height_var),
+            ("ArUco 높이 (cm, 선택)", self.marker_height_var),
+            ("색상칸 가로 (cm)", self.cell_width_cm_var),
+            ("색상칸 세로 (cm)", self.cell_height_cm_var),
+            ("수직 기준 각도 (°)", self.camera_angle_var),
+            ("카메라 방향 (°)", self.camera_azimuth_var),
+            ("맵 X 오프셋 (cm, 오른쪽 +)", self.offset_x),
+            ("맵 Y 오프셋 (cm, 아래쪽 +)", self.offset_y),
+        ]
+        ttk.Label(form, text="높이는 모두 맵 바닥에서 수직으로 측정하세요.\n"
+                  "마커가 로봇 상단에 붙어 있으면 ArUco 높이를 비워 두세요.\n"
+                  "별도로 입력하면 그 높이만 보정에 사용합니다.").grid(
+                      row=0, column=0, columnspan=2, sticky="w", pady=(0,10))
+        previous = [(var, var.get()) for _, var in fields]
+
+        for row, (name, var) in enumerate(fields, 1):
+            ttk.Label(form, text=name).grid(row=row, column=0, sticky="w", pady=3)
+            ttk.Entry(form, textvariable=var, width=16).grid(row=row, column=1)
+        ttk.Label(form,text="카메라 방향  위 0° · 오른쪽 90° · 아래 180° · 왼쪽 270°").grid(
+            row=10,columnspan=2,sticky="w",pady=5)
+        buttons = ttk.Frame(form)
+        buttons.grid(row=11, columnspan=2, pady=6)
+
+        def cancel():
+            for var, value in previous:
+                var.set(value)
+            dialog.destroy()
+
+        def apply(method):
+            if method(show_errors=True):
+                dialog.destroy()
+
+        def disable():
+            cancel()
+            self.disable_geometry_correction()
+
+        for label, action in [
+            ("자동 자세(PnP) 적용", lambda: apply(self.apply_geometry_settings)),
+            ("각도·높이 보정 적용", lambda: apply(self.apply_angle_height_settings)),
+            ("보정 끄기", disable), ("취소", cancel)
+        ]:
+            ttk.Button(buttons, text=label, command=action).pack(side="left", padx=2)
+        dialog.protocol("WM_DELETE_WINDOW", cancel)
+        def escape(event):
+            cancel()
+            return "break"
+        dialog.bind("<Escape>", escape)
+        dialog.grab_set()
+
+    def _read_heights(self, camera_height):
+        body = self.robot_height_var.get().strip()
+        marker = self.marker_height_var.get().strip()
+        if not body and not marker:
+            raise ValueError("로봇 높이 또는 ArUco 높이를 입력하세요.")
+        height = float(body) if body else None
+        if height is not None and not 0 < height < camera_height:
+            raise ValueError("로봇 높이는 0보다 크고 카메라 높이보다 낮아야 합니다.")
+        return height, float(marker) if marker else height
+
+    def apply_geometry_settings(self, *, show_errors=True):
+        return self._apply_center("solvepnp", show_errors)
+
+    def apply_angle_height_settings(self, *, show_errors=True):
+        return self._apply_center("manual_angle", show_errors)
+
+    def _apply_center(self, mode, show_errors):
         try:
-            camera_height = float(self.camera_height_var.get().strip())
-            marker_height = float(self.marker_height_var.get().strip())
-            cell_width = float(self.cell_width_cm_var.get().strip())
-            cell_height = float(self.cell_height_cm_var.get().strip())
-            forward_offset = float(self.marker_forward_offset_var.get().strip() or "0")
-            right_offset = float(self.marker_right_offset_var.get().strip() or "0")
-            values = [camera_height, marker_height, cell_width, cell_height,
-                      forward_offset, right_offset]
-            if not all(math.isfinite(value) for value in values):
-                raise ValueError("모든 값은 유한한 숫자여야 합니다.")
-            if camera_height <= 0.0:
-                raise ValueError("카메라 렌즈 중심 높이는 0보다 커야 합니다.")
-            if marker_height < 0.0 or marker_height >= camera_height:
-                raise ValueError("ArUco 중심 높이는 0 이상이고 카메라 높이보다 낮아야 합니다.")
-            if cell_width <= 0.0 or cell_height <= 0.0:
-                raise ValueError("칸 가로·세로 크기는 0보다 커야 합니다.")
-
-            # 제공된 PDF의 기준 치수(색상칸 14 cm, 전체 82 cm)를 사용한다.
-            # 인쇄 크기가 달라졌다면 입력한 칸 크기 비율대로 전체 배치와
-            # 측면 ArUco 좌표를 함께 스케일한다.
-            scale_x = cell_width / 14.0
-            scale_y = cell_height / 14.0
-            board_width = 82.0 * scale_x
-            board_height = 82.0 * scale_y
-            self.config["board_corner_mode"] = "printed_side_markers"
-            self.config["printed_board_width_cm"] = board_width
-            self.config["printed_board_height_cm"] = board_height
-            self.config["printed_marker_centers_cm"] = [
-                [-8.0 * scale_x, 6.0 * scale_y],
-                [90.0 * scale_x, 6.0 * scale_y],
-                [90.0 * scale_x, 76.0 * scale_y],
-                [-8.0 * scale_x, 76.0 * scale_y],
-            ]
-            self.config["robot_geometry_correction"] = {
-                "enabled": True,
-                "pose_source": "solvepnp",
-                "camera_height_cm": camera_height,
-                "marker_height_cm": marker_height,
-                "angle_from_vertical_deg": float(
-                    self.config.get("robot_geometry_correction", {}).get(
-                        "angle_from_vertical_deg", 47.5
-                    )
-                ),
-                "camera_azimuth_deg": float(
-                    self.config.get("robot_geometry_correction", {}).get(
-                        "camera_azimuth_deg", 180.0
-                    )
-                ),
-                "cell_width_cm": cell_width,
-                "cell_height_cm": cell_height,
-                "marker_centered": bool(self.marker_centered_var.get()),
-                "marker_forward_offset_cm": forward_offset,
-                "marker_right_offset_cm": right_offset,
-            }
-            self.config["robot_height_correction"] = {
-                "enabled": False, "mode": "waiting_for_camera_pose"
-            }
-            self.config.pop("_geometry_camera_floor_xy_cells", None)
-            self._save_config_without_runtime_pose()
-            self._reset_geometry()
-            self.reader = MapReader(self.config)
-            self._reset_blue_collection()
-            self._sync_lock_button()
-            self._refresh_matrix()
-            self.geometry_status_var.set("중심보정 ON: 카메라 자세 계산 대기")
-            self.status_var.set(
-                "로봇 중심 보정값 저장 완료. 자동 마커 경계와 다음 프레임부터 즉시 적용합니다."
-            )
-            if self._last_frame is not None and not self._selecting_corners:
-                self._process_frame(self._last_frame)
-            return True
-        except (ValueError, OSError) as exc:
+            camera = float(self.camera_height_var.get())
+            body, marker = self._read_heights(camera)
+            width = float(self.cell_width_cm_var.get())
+            height = float(self.cell_height_cm_var.get())
+            angle = float(self.camera_angle_var.get())
+            azimuth = float(self.camera_azimuth_var.get())
+            dx = float(self.offset_x.get().strip() or 0)
+            dy = float(self.offset_y.get().strip() or 0)
+            if not all(map(math.isfinite, (camera, marker, width, height, angle, azimuth, dx, dy))):
+                raise ValueError("유한한 숫자를 입력하세요.")
+            if not 0 <= marker < camera or min(width,height)<=0 or not 0<=angle<90:
+                raise ValueError("높이와 칸 크기, 수직 기준 각도(0° 이상 90° 미만)를 확인하세요.")
+            if mode=="manual_angle":
+                camera_floor_from_angle(camera_height_cm=camera,angle_from_vertical_deg=angle,
+                    camera_azimuth_deg=azimuth,cell_width_cm=width,cell_height_cm=height,
+                    grid_rows=self.reader.rows,grid_cols=self.reader.cols)
+            geometry = dict(enabled=True, pose_source=mode, camera_height_cm=camera,
+                robot_height_cm=body, use_robot_height=not self.marker_height_var.get().strip(),
+                marker_height_cm=marker, angle_from_vertical_deg=angle, camera_azimuth_deg=azimuth%360,
+                cell_width_cm=width, cell_height_cm=height, offset_x_cm=dx, offset_y_cm=dy)
+            self._persist_geometry(geometry)
+        except (OSError,ValueError) as exc:
             if show_errors:
-                messagebox.showerror("로봇 중심 보정 입력 오류", str(exc))
+                messagebox.showerror("로봇 중심 보정",str(exc),parent=self.root.grab_current() or self.root)
             return False
+        self.geometry_status_var.set("중심 보정 대기")
+        self.reset_map()
+        self.status_var.set("중심 보정 설정 저장 완료 · 맵을 다시 확인하세요.")
+        return True
 
-    def apply_angle_height_settings(self, *, show_errors: bool = True) -> bool:
-        """Apply the team's angle-based parallax model independently of PnP."""
-        try:
-            camera_height = float(self.camera_height_var.get().strip())
-            marker_height = float(self.marker_height_var.get().strip())
-            cell_width = float(self.cell_width_cm_var.get().strip())
-            cell_height = float(self.cell_height_cm_var.get().strip())
-            angle = float(self.camera_angle_var.get().strip())
-            azimuth = float(self.camera_azimuth_var.get().strip())
-            forward_offset = float(self.marker_forward_offset_var.get().strip() or "0")
-            right_offset = float(self.marker_right_offset_var.get().strip() or "0")
-            values = (
-                camera_height, marker_height, cell_width, cell_height,
-                angle, azimuth, forward_offset, right_offset,
-            )
-            if not all(math.isfinite(value) for value in values):
-                raise ValueError("모든 값은 유한한 숫자여야 합니다.")
-            if marker_height < 0.0 or marker_height >= camera_height:
-                raise ValueError("ArUco 높이는 0 이상이고 카메라 수직 높이보다 낮아야 합니다.")
-            camera_floor = camera_floor_from_angle(
-                camera_height_cm=camera_height,
-                angle_from_vertical_deg=angle,
-                camera_azimuth_deg=azimuth,
-                cell_width_cm=cell_width,
-                cell_height_cm=cell_height,
-                grid_cols=int(self.config["grid_cols"]),
-                grid_rows=int(self.config["grid_rows"]),
-            )
-
-            # Keep the printed marker layout metrically consistent with the
-            # user's measured cell size, exactly as the automatic PnP mode.
-            scale_x = cell_width / 14.0
-            scale_y = cell_height / 14.0
-            self.config["board_corner_mode"] = "printed_side_markers"
-            self.config["printed_board_width_cm"] = 82.0 * scale_x
-            self.config["printed_board_height_cm"] = 82.0 * scale_y
-            self.config["printed_marker_centers_cm"] = [
-                [-8.0 * scale_x, 6.0 * scale_y],
-                [90.0 * scale_x, 6.0 * scale_y],
-                [90.0 * scale_x, 76.0 * scale_y],
-                [-8.0 * scale_x, 76.0 * scale_y],
-            ]
-            self.config["robot_geometry_correction"] = {
-                "enabled": True,
-                "pose_source": "manual_angle",
-                "camera_height_cm": camera_height,
-                "marker_height_cm": marker_height,
-                "angle_from_vertical_deg": angle,
-                "camera_azimuth_deg": azimuth % 360.0,
-                "cell_width_cm": cell_width,
-                "cell_height_cm": cell_height,
-                "marker_centered": bool(self.marker_centered_var.get()),
-                "marker_forward_offset_cm": forward_offset,
-                "marker_right_offset_cm": right_offset,
-            }
-            self.config["robot_height_correction"] = {
-                "enabled": True,
-                "mode": "geometry",
-                "pose_source": "manual_angle",
-                "camera_height_cm": camera_height,
-                "robot_marker_height_cm": marker_height,
-                "camera_floor_xy_cells": list(camera_floor),
-                "estimated_camera_height_cm": camera_height,
-                "angle_from_vertical_deg": angle,
-                "camera_azimuth_deg": azimuth % 360.0,
-            }
-            self.config.pop("_geometry_camera_floor_xy_cells", None)
-            self._save_config_without_runtime_pose()
-            self._reset_geometry()
-            self.reader = MapReader(self.config)
-            self._reset_blue_collection()
-            self._sync_lock_button()
-            self._refresh_matrix()
-            self.geometry_status_var.set(
-                f"각도·높이 보정 ON | 수직 {angle:.1f}° | 방향 {azimuth % 360.0:.1f}°"
-            )
-            self.status_var.set(
-                "각도 기반 시차 보정 저장 완료: "
-                f"카메라 직하점=({camera_floor[0]:.2f}, {camera_floor[1]:.2f})칸"
-            )
-            if self._last_frame is not None and not self._selecting_corners:
-                self._process_frame(self._last_frame)
-            return True
-        except (ValueError, OSError, KeyError) as exc:
-            if show_errors:
-                messagebox.showerror("각도·높이 보정 입력 오류", str(exc))
-            return False
+    def _persist_geometry(self, geometry):
+        updated = dict(self.config, robot_geometry_correction=geometry, robot_height_correction_file="",
+                       robot_height_correction={"enabled": False})
+        updated.pop("_geometry_camera_floor_xy_cells",None)
+        save_json(self.config_path,{k:v for k,v in updated.items() if not k.startswith("_")})
+        self.config.clear()
+        self.config.update(updated)
+        self.board._geometry_pose_key = None
 
     def disable_geometry_correction(self) -> None:
         geometry = dict(self.config.get("robot_geometry_correction") or {})
         geometry["enabled"] = False
-        self.config["robot_geometry_correction"] = geometry
-        self.config["robot_height_correction"] = {"enabled": False}
-        self.config.pop("_geometry_camera_floor_xy_cells", None)
         try:
-            self._save_config_without_runtime_pose()
+            self._persist_geometry(geometry)
         except OSError as exc:
-            messagebox.showerror("설정 저장 실패", str(exc))
+            messagebox.showerror("설정 저장 실패",str(exc))
             return
-        self.geometry_status_var.set("중심보정 OFF")
-        self.status_var.set("로봇 실제 중심 높이 보정을 껐습니다.")
-        if self._last_frame is not None and not self._selecting_corners:
-            self._process_frame(self._last_frame)
+        self.geometry_status_var.set("중심 보정 OFF")
+        self.reset_map()
+        self.status_var.set("높이 보정과 맵 오프셋을 해제했습니다.")
 
     def disable_calibration(self):
         self.calibration = None
+        self.config["auto_load_calibration"]=False
+        try:
+            self._save_config_without_runtime_pose()
+        except OSError as exc:
+            messagebox.showerror("렌즈 설정 저장 실패",str(exc))
         self.calibration_path = None
         self.calib_var.set("렌즈 보정 OFF")
         self._reset_geometry()
@@ -618,10 +580,14 @@ class CvGameApp:
         self.status_var.set("렌즈 보정 해제: 맵 좌표와 색을 다시 읽습니다.")
 
     def begin_corner_selection(self):
-        if self.overlay is None or self._last_frame is None:
+        if self.overlay is None or self._last_frame is None or getattr(self,"_input_kind","") in ("중지","재연결 중"):
             messagebox.showinfo("입력 필요", "먼저 카메라를 시작하거나 사진을 여세요.")
             return
+        if hasattr(self,"map_mode") and self.map_mode.get()!="manual":
+            return
         self._selecting_corners = True
+        self._invalidate_state("selecting")
+        self._sync_lock_button()
         self._selection_points = []
         self._selection_overlay = self.overlay.copy()
         # Corner selection must refer to the exact raw frame shown in the GUI.
@@ -629,7 +595,7 @@ class CvGameApp:
             self._last_frame = self._last_preview_frame
         self.board_var.set("맵 영역 선택 중: 관측 일시 정지")
         self.robot_var.set("4점 선택 완료 후 추적을 재개합니다.")
-        self.status_var.set("서보 전원 OFF · 실제 격자의 좌상 → 우상 → 우하 → 좌하 모서리. ESC: 취소")
+        self.status_var.set("좌상 → 우상 → 우하 → 좌하  /  좌클릭 추가 · 우클릭 삭제 · Esc 취소")
 
     def cancel_corner_selection(self):
         if not self._selecting_corners:
@@ -639,6 +605,7 @@ class CvGameApp:
         self._selection_overlay = None
         if self._last_frame is not None:
             self._process_frame(self._last_frame)
+        self._sync_lock_button()
         self.status_var.set("영역 선택 취소: 기존 보정으로 돌아갑니다.")
 
     def on_corner_click(self, event):
@@ -651,14 +618,24 @@ class CvGameApp:
         if point is None:
             return
         self._selection_points.append(point)
+        self._draw_points()
+
+    def undo_corner(self, event=None):
+        if self._selecting_corners and self._selection_points:
+            self._selection_points.pop()
+            self._draw_points()
+
+    def _draw_points(self):
         preview = self._selection_overlay.copy()
+        if len(self._selection_points)>1:
+            cv2.polylines(preview,[np.int32(self._selection_points)],False,(255,0,255),2)
         for i, (x, y) in enumerate(self._selection_points):
             xy = (int(x), int(y))
             cv2.circle(preview, xy, 7, (255, 0, 255), -1)
             cv2.putText(preview, str(i+1), (xy[0]+10, xy[1]-8), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 0, 255), 2)
         self._set_preview(self.camera_label, preview, "camera")
         if len(self._selection_points) < 4:
-            self.status_var.set(f"{len(self._selection_points)}/4점 선택. 다음 모서리를 클릭하세요. ESC: 취소")
+            self.status_var.set(f"{len(self._selection_points)}/4점 선택. 좌클릭 추가 · 우클릭 삭제 · Esc 취소")
             return
         try:
             self.board.set_manual_polygon(self._selection_points)
@@ -673,6 +650,7 @@ class CvGameApp:
         self.reader = MapReader(self.config)
         self._reset_blue_collection()
         self._sync_lock_button()
+        self._invalidate_map()
         self._process_frame(self._last_frame)
         self.status_var.set("4점 보정 완료. 실제 격자와 청록색 선이 맞는지 확인하세요. 카메라 이동 시 다시 지정하세요.")
 
@@ -688,89 +666,6 @@ class CvGameApp:
             )
         else:
             self.status_var.set("자동 마커 모드: 설정된 4개 마커 배치를 사용합니다.")
-
-    def edit_homography_profile(self):
-        """Explicit measured layout, never infer real board dimensions from pixels."""
-        dialog=tk.Toplevel(self.root);dialog.title('정밀 호모그래피 보정');dialog.transient(self.root);dialog.grab_set()
-        modes={'인쇄맵 측면 마커 중심':'printed_side_markers','격자 모서리에 붙인 마커':'inner_corner','마커 중심이 격자 모서리':'marker_center','실측 마커 코너 16개':'measured_corners'}
-        reverse={v:k for k,v in modes.items()};mode=tk.StringVar(value=reverse.get(self.config.get('board_corner_mode'),'인쇄맵 측면 마커 중심'))
-        width=tk.StringVar(value=str(self.config.get('printed_board_width_cm',82)))
-        height=tk.StringVar(value=str(self.config.get('printed_board_height_cm',82)))
-        centers=tk.StringVar(value=json.dumps(self.config.get('printed_marker_centers_cm',[[-8,6],[90,6],[90,76],[-8,76]])))
-        corners=tk.StringVar(value=json.dumps(self.config.get('measured_marker_corners_cm',{})))
-        hidden=tk.StringVar(value=str(self.config.get('homography_all_hidden_limit_s',2)))
-        ttk.Label(dialog,text='서보 전원을 끄고 보정하세요. 실제 LED 격자의 경계와 마커 위치를 사용합니다.',wraplength=550).grid(row=0,column=0,columnspan=2,padx=14,pady=12,sticky='w')
-        ttk.Label(dialog,text='마커 배치 방식').grid(row=1,column=0,padx=12,sticky='w')
-        ttk.Combobox(dialog,textvariable=mode,values=list(modes),state='readonly',width=32).grid(row=1,column=1,sticky='ew',padx=12)
-        for r,(label,var) in enumerate([('격자 전체 가로(cm)',width),('격자 전체 세로(cm)',height),('마커 중심 4개 (cm JSON)',centers),('실측 코너 16개 (JSON)',corners),('전부 가려짐 허용(초)',hidden)],2):
-            ttk.Label(dialog,text=label).grid(row=r,column=0,padx=12,pady=5,sticky='w');ttk.Entry(dialog,textvariable=var,width=48).grid(row=r,column=1,padx=12,pady=5,sticky='ew')
-        ttk.Label(dialog,text='좌표 원점은 실제 격자 좌상단, 오른쪽 +X / 아래 +Y. 마커 중심은 설정된 ID 순서. 실측 코너는 ID별 ArUco 디코딩 순서 4점. 0초는 고정 카메라 전제의 무제한 가림 허용이므로 주의.',wraplength=540).grid(row=7,column=0,columnspan=2,padx=14,pady=8,sticky='w')
-        def apply():
-            try:
-                updated=json.loads(json.dumps(self.config)); m=modes[mode.get()];w,h=float(width.get()),float(height.get());limit=float(hidden.get())
-                if not all(np.isfinite([w,h,limit])) or min(w,h)<=0 or not 0<=limit<=60:raise ValueError('크기와 가림 제한을 확인하세요.')
-                pos=np.asarray(json.loads(centers.get()),float)
-                if pos.shape!=(4,2) or not np.isfinite(pos).all():raise ValueError('마커 중심 4개의 X,Y 좌표가 필요합니다.')
-                data=json.loads(corners.get())
-                if m=='measured_corners':
-                    for i in updated['board_marker_ids']:
-                        a=np.asarray(data[str(i)],np.float32)
-                        if a.shape!=(4,2) or not np.isfinite(a).all() or not cv2.isContourConvex(a) or cv2.contourArea(a,oriented=True)<=0:raise ValueError('ID별 실측 코너 4개와 순서를 확인하세요.')
-                geo=updated.get('robot_geometry_correction',{})
-                expected=(float(geo.get('cell_width_cm',14))*updated['grid_cols'],float(geo.get('cell_height_cm',14))*updated['grid_rows'])
-                if m in ('printed_side_markers','measured_corners') and max(abs(w-expected[0]),abs(h-expected[1]))>1:
-                    if not messagebox.askyesno('규격 차이 확인',f'격자 {w:g}×{h:g}cm, 셀 간격 기준 {expected[0]:g}×{expected[1]:g}cm입니다. 실제 격자 경계와 셀 간격을 확인했나요?',parent=dialog):return
-                updated.update(board_corner_mode=m,printed_board_width_cm=w,printed_board_height_cm=h,printed_marker_centers_cm=pos.tolist(),measured_marker_corners_cm=data,studio_homography=True,homography_all_hidden_limit_s=limit)
-                self.config=updated;self._save_config_without_runtime_pose();self._reset_geometry();self.reset_map();dialog.destroy()
-            except (ValueError,KeyError,TypeError,OSError,cv2.error) as e:messagebox.showerror('설정 오류',str(e),parent=dialog)
-        ttk.Button(dialog,text='실측 규격 적용 및 재보정',command=apply).grid(row=8,column=0,columnspan=2,pady=12)
-
-    def edit_marker_setup(self):
-        dialog = tk.Toplevel(self.root)
-        dialog.title("맵 모서리 마커 배치")
-        dialog.transient(self.root)
-        dialog.grab_set()
-        variables = [tk.StringVar(value=str(i)) for i in self.config["board_marker_ids"]]
-        robot = tk.StringVar(value=str(self.config["robot_marker_id"]))
-        for row, (name, var) in enumerate(zip(["좌상", "우상", "우하", "좌하", "로봇"], variables+[robot])):
-            ttk.Label(dialog, text=name+" ID").grid(row=row, column=0, padx=12, pady=5)
-            ttk.Entry(dialog, textvariable=var, width=8).grid(row=row, column=1, padx=12, pady=5)
-        def sort_by_camera():
-            try:
-                if self._last_frame is None:
-                    raise ValueError("먼저 카메라를 시작하거나 사진을 여세요.")
-                frame = self.calibration.undistort(self._last_frame) if self.calibration else self._last_frame
-                ids = [int(v.get()) for v in variables]
-                ordered = order_marker_ids(self.detector.detect(frame), ids)
-                for v, marker_id in zip(variables, ordered):
-                    v.set(str(marker_id))
-            except (ValueError, cv2.error) as exc:
-                messagebox.showerror("자동 정렬 실패", str(exc), parent=dialog)
-        def apply():
-            try:
-                ids = [int(v.get()) for v in variables]
-                rid = int(robot.get())
-                maximum = int(self.detector.dictionary.bytesList.shape[0])
-                if len(set(ids+[rid])) != 5 or any(i < 0 or i >= maximum for i in ids+[rid]):
-                    raise ValueError(f"마커 ID는 0~{maximum-1} 사이의 서로 다른 값이어야 합니다.")
-                updated = json.loads(json.dumps(self.config))
-                updated["board_marker_ids"] = ids
-                updated["robot_marker_id"] = rid
-                self.config = updated
-                self._save_config_without_runtime_pose()
-                self._reset_geometry()
-                self.reset_map()
-                self.status_var.set("마커 배치 저장 완료: " + str(ids) + " (좌상, 우상, 우하, 좌하)")
-                dialog.destroy()
-            except (ValueError, OSError) as exc:
-                messagebox.showerror("설정 저장 실패", str(exc), parent=dialog)
-        ttk.Button(dialog, text="화면 기준 자동 정렬", command=sort_by_camera).grid(row=5, column=0, columnspan=2, padx=10, pady=7)
-        ttk.Label(
-            dialog,
-            text="제공된 Demo/Expert PDF 기준: 0 좌상, 1 우상, 2 우하, 3 좌하.\n"
-                 "수동 4점 지정은 자동 경계가 실패할 때만 사용하세요."
-        ).grid(row=6, column=0, columnspan=2, padx=12, pady=7)
-        ttk.Button(dialog, text="적용·저장", command=apply).grid(row=7, column=0, columnspan=2, pady=10)
 
     def start_lens_calibration(self) -> None:
         """Release CVgame's camera and launch the guided lens calibration."""
@@ -796,7 +691,7 @@ class CvGameApp:
         ):
             return
 
-        calibration_dir = PROJECT_DIR / "Calibration"
+        calibration_dir = self.output_dir / "calibration"
         calibration_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         capture_dir = calibration_dir / f"captures_{stamp}"
@@ -813,7 +708,7 @@ class CvGameApp:
         self.stop_source(silent=True)
         command = lens_calibration_command(
             sys.executable,
-            calibration_dir / "calibration.py",
+            PROJECT_DIR / "Calibration" / "calibration.py",
             camera_index=camera_index,
             capture_dir=capture_dir,
             output_path=output_path,
@@ -855,6 +750,7 @@ class CvGameApp:
         if return_code == 0 and output_path is not None and output_path.is_file():
             try:
                 self._set_calibration(output_path)
+                self.config.pop("lens_file",None)
                 self.config["auto_load_calibration"] = True
                 self._save_config_without_runtime_pose()
                 details = json.loads(output_path.read_text(encoding="utf-8"))
@@ -881,7 +777,7 @@ class CvGameApp:
         """프로젝트 옆에 calibration JSON이 있으면 자동으로 적용한다."""
         if not self.config.get("auto_load_calibration", False):
             return
-        path = PROJECT_DIR / "Calibration" / "camera_calibration.json"
+        path = Path(self.config.get("lens_file") or self.output_dir / "calibration" / "camera_calibration.json")
         if path.is_file():
             try:
                 self._set_calibration(path)
@@ -899,11 +795,14 @@ class CvGameApp:
 
     def load_calibration(self) -> None:
         path = filedialog.askopenfilename(title="camera_calibration.json 선택",
-                                          initialdir=PROJECT_DIR,
+                                          initialdir=self.output_dir / "calibration",
                                           filetypes=[("JSON", "*.json"), ("모든 파일", "*.*")])
         if path:
             try:
                 self._set_calibration(Path(path))
+                self.config["lens_file"]=str(Path(path).resolve())
+                self.config["auto_load_calibration"]=True
+                self._save_config_without_runtime_pose()
             except Exception as exc:
                 messagebox.showerror("캘리브레이션 로드 실패", str(exc))
 
@@ -912,6 +811,7 @@ class CvGameApp:
         self._selecting_corners = False
         self._selection_points = []
         self._selection_overlay = None
+        self._invalidate_map()
         self.board = BoardTracker(self.config)
         self._last_live_gui = -1e9
         self._visual_state = {}
@@ -932,6 +832,7 @@ class CvGameApp:
         self.stop_source(silent=True)
         # Remember even an initially unavailable device so plugging it back in
         # resumes operation without another button press.
+        self._reset_source()
         self._capture_source = source
         self._capture_failure_count = 0
         try:
@@ -947,7 +848,7 @@ class CvGameApp:
             return
         self.cap = cap
         self._capture_failure_count = 0
-        self._reset_source()
+        self._input_kind="카메라" if isinstance(source,int) else "영상"
         self.status_var.set(f"영상 처리 중: {source}")
         self._schedule_tick()
 
@@ -974,6 +875,10 @@ class CvGameApp:
             self.cap.release()
             self.cap = None
         self.robot = None
+        self._invalidate_state("reconnecting")
+        self._input_kind="재연결 중"
+        self.robot_var.set("로봇 관측 중단")
+        self._refresh_matrix()
         self._write_capture_failure_state(reason)
         if not self.config.get("auto_reconnect_camera", True) or self._capture_source is None:
             self.status_var.set(f"카메라 중지: {reason}")
@@ -1011,6 +916,7 @@ class CvGameApp:
             self.after_id = self.root.after(delay, self._attempt_camera_reconnect)
             return
         self.cap = cap
+        self._input_kind="카메라"
         coherent=getattr(self.board,'coherent',None)
         if coherent is not None:
             if self.board.manual_polygon is not None:
@@ -1050,6 +956,7 @@ class CvGameApp:
         self.stop_source(silent=True)
         self._reset_source()
         try:
+            self._input_kind="사진"
             image_data = np.fromfile(path, dtype=np.uint8)
             frame = cv2.imdecode(image_data, cv2.IMREAD_COLOR)
             if frame is None:
@@ -1065,7 +972,10 @@ class CvGameApp:
     def show_demo(self) -> None:
         """장비 없는 검증: 로봇 없는 장면으로 맵을 읽고 로봇 장면으로 전환."""
         self.stop_source(silent=True)
+        if hasattr(self,"map_mode"):
+            self.map_mode.set("auto")
         self._reset_source()
+        self._input_kind="데모"
         try:
             no_robot = make_demo_image(self.config, robot=False)
             yes_robot = make_demo_image(self.config, robot=True)
@@ -1114,6 +1024,10 @@ class CvGameApp:
             self._schedule_camera_reconnect(f"frame_read_exception: {exc}")
             return
         if not ok or frame is None:
+            if isinstance(self._capture_source,str):
+                self.stop_source(silent=True)
+                self.status_var.set("영상 종료 · 마지막 영상 유지")
+                return
             self._schedule_camera_reconnect("frame_read_failed")
             return
         try:
@@ -1149,18 +1063,28 @@ class CvGameApp:
         self.frame_index += 1
         # Decide before rendering, not after the expensive warp/overlay work.
         live = capture_s is not None
+        if self.cap is not None and hasattr(self,"_times"):
+            self._times.append(time.perf_counter())
+        self.board.manual_only = hasattr(self,"map_mode") and self.map_mode.get()=="manual"
         render = (not live or getattr(self, "overlay", None) is None or
                   time.perf_counter()-getattr(self, "_last_live_gui", -1e9) >=
                   1.0/getattr(self, "_cv_preview_fps", 10))
         self._visual_state = {}
         self.robot, overlay, rectified = read_one_frame(
-            frame, self.detector, self.board, self.reader, self.calibration, self.config,
+            frame, self.detector, self.board, self.reader, None if getattr(self,"_input_kind","")=="데모" else self.calibration, self.config,
             render=render, visual_state=self._visual_state
         )
         if render:
             self.overlay, self.rectified = overlay, rectified
             self._last_preview_frame = self._last_frame
             self._last_render_index = self.frame_index
+        if getattr(self,"_saved_map",None) is not None and (
+            self.board.status=="missing" or self._saved_map!=self.reader.terrain):
+            self._invalidate_map()
+            self.reader=MapReader(self.config)
+            self._reset_blue_collection()
+            self.status_var.set("맵 또는 좌표계가 변경되었습니다. 확인 후 맵 읽기를 누르세요.")
+            self._sync_lock_button()
         self._update_blue_collection()
         if self.config.get("observer_export") and capture_s is not None:
             observer_frame = {
@@ -1194,6 +1118,7 @@ class CvGameApp:
         # and remain stopped until valid tracking returns.
         if (
             self.config.get("auto_export", False)
+            and capture_s is not None
             and self.reader.locked
             and self.frame_index % int(self.config.get("auto_export_interval_frames", 5)) == 0
         ):
@@ -1218,6 +1143,8 @@ class CvGameApp:
             self._set_preview(self.rectified_label, self.rectified, "rectified")
         else:
             msg="카메라/맵 이동 감지: 마커 재보정 필요" if getattr(self.board,"cache_invalid",False) else "모서리 마커 4개 필요"
+            if self.board.manual_only and self.board.manual_polygon is None:
+                msg="맵 영역 4점 지정 필요"
             self.rectified_label.configure(image="", text=msg)
             self._rectified_photo = None
         quality=getattr(self.board,'cache_info',{})
@@ -1333,58 +1260,96 @@ class CvGameApp:
             )
         lines = ["[" + ", ".join(f"{item:2d}" for item in row) + "]"
                  for row in self.reader.terrain]
+        progress=100*collected/total_blue if total_blue else 0
+        for label,value in zip(self.scores,(total_blue,collected,max(0,total_blue-collected),f"{progress:.1f}%")):
+            label.configure(text=str(value))
         self.matrix_text.configure(state="normal")
         self.matrix_text.delete("1.0", "end")
         self.matrix_text.insert("1.0", "\n".join(lines))
         self.matrix_text.configure(state="disabled")
 
-    def _sync_lock_button(self) -> None:
-        self.lock_button.configure(text="맵 다시 읽기" if self.reader.locked else "맵 잠금")
+    def change_mode(self):
+        self._reset_geometry()
+        if self._input_kind in ("데모","사진") and getattr(self.board,"coherent",None) is not None:
+            self.board.coherent.samples=deque(maxlen=1)
+            self.board.coherent.bootstrap=1
+        self.reset_map()
+        self.status_var.set("자동 마커 검출" if self.map_mode.get()=="auto" else "수동 모드 · 맵 영역 4점 지정 필요")
 
-    def toggle_lock(self) -> None:
-        """로봇이 맵을 가리기 전에 잠그면 읽어 둔 25칸 정보가 유지된다."""
-        if not self.reader.locked and self.config.get('studio_homography'):
-            if self.board.status not in ('fresh','manual','cached_verified') or self.board.last_H is None:
-                self.status_var.set('유효한 보정이 먼저 필요합니다.');return
-            if any(v in (-1,0) for row in self.reader.terrain for v in row):
-                self.status_var.set('25칸 색상 인식 완료 후 잠그세요.');return
-        self.reader.locked = not self.reader.locked
+    def _invalidate_map(self, force=False):
+        if not hasattr(self,"output_dir"):
+            return
+        if force or self._saved_map is not None:
+            try:
+                (self.output_dir / "map.json").unlink(missing_ok=True)
+            except OSError as exc:
+                messagebox.showerror("맵 무효화 실패",str(exc))
+            self._invalidate_state("map_reset")
+        self._saved_map=None
+
+    def _invalidate_state(self, reason):
+        if not hasattr(self,"output_dir"):
+            return
+        for name in ("state.json","observer_state.json"):
+            path=self.output_dir/name
+            if path.is_file():
+                try:
+                    save_json(path,dict(robot=None,map_locked=False,matrix=None,capture_status=reason,
+                                        frame_index=self.frame_index))
+                except OSError as exc:
+                    self.status_var.set(f"상태 무효화 실패 · {exc}")
+
+    def _sync_lock_button(self):
+        if not hasattr(self,"read_button"):
+            return
+        busy=self.reader.locked or self._selecting_corners
+        self.read_button.configure(state="disabled" if busy else "normal")
+        self.lock_button.configure(state="disabled" if busy or self._saved_map is None else "normal")
+        self.corner_button.configure(state="normal" if self.map_mode.get()=="manual" and not busy else "disabled")
+
+    def _map_ready(self):
+        return (not self._selecting_corners and self.board.last_H is not None
+                and self.board.status in ("fresh","manual","cached_verified")
+                and not getattr(self.board,"cache_invalid",False)
+                and all(v in (1,2,3,4) for row in self.reader.terrain for v in row))
+
+    def read_map(self):
+        if self.reader.locked or self._input_kind in ("중지","재연결 중") or not self._map_ready():
+            self.status_var.set("맵 경계와 모든 칸의 색상이 확인되어야 저장할 수 있습니다.")
+            return False
+        try:
+            self._saved_map = save_map_snapshot(self.output_dir,self.reader,self.map_mode.get())
+        except OSError as exc:
+            self.status_var.set(f"맵 저장 실패 · {exc}")
+            return False
         self._sync_lock_button()
-        self.status_var.set("맵 고정 완료: 로봇만 추적" if self.reader.locked
-                            else "맵 업데이트 재개: LED 색상 변경을 다시 반영")
-        self._refresh_matrix()
+        self.status_var.set("output/map.json 저장 완료 · 맵 잠금을 누른 뒤 로봇을 놓으세요.")
+        return True
 
-    def reset_map(self) -> None:
-        """5x5 색상 정보만 초기화하고 카메라 및 캘리브레이션은 그대로 유지."""
-        self.reader = MapReader(self.config)
+    def lock_map(self):
+        if self._input_kind in ("중지","재연결 중") or not self._map_ready() or self._saved_map!=self.reader.terrain:
+            self.status_var.set("현재 맵을 먼저 읽어 주세요.")
+            return
+        self.reader.locked=True
+        self._sync_lock_button()
+        self._refresh_matrix()
+        self.board_var.set("맵 잠금 · 로봇 추적")
+        self.status_var.set("맵 잠금 완료 · 새 맵은 초기화 후 읽으세요.")
+
+    def reset_map(self):
+        self._selecting_corners=False
+        self._selection_points=[]
+        self._selection_overlay=None
+        self._invalidate_map(force=True)
+        self.reader=MapReader(self.config)
         self._reset_blue_collection()
         self._sync_lock_button()
         self._refresh_matrix()
-        self.status_var.set("맵 초기화 완료: 잠금 해제 후 현재 영상에서 다시 읽습니다.")
-        if self._last_frame is not None and not self._selecting_corners:
+        if self._last_frame is not None and getattr(self,"_input_kind","") not in ("중지","재연결 중"):
             self._process_frame(self._last_frame)
-
-    def load_map(self) -> None:
-        """이전에 저장한 map.json을 읽고, 보호를 위해 맵 자동 잠금."""
-        path = filedialog.askopenfilename(title="map.json 불러오기",
-                                          initialdir=self.output_dir,
-                                          filetypes=[("JSON", "*.json")])
-        if path:
-            try:
-                self.reader.load(Path(path))
-                self._reset_blue_collection()
-                self._sync_lock_button()
-                self._refresh_matrix()
-                self.status_var.set(f"저장된 맵을 불러오고 잠금: {path}")
-            except Exception as exc:
-                messagebox.showerror("맵 불러오기 실패", str(exc))
-
-    def change_output_dir(self) -> None:
-        directory = filedialog.askdirectory(title="결과 저장 폴더 선택",
-                                            initialdir=self.output_dir)
-        if directory:
-            self.output_dir = Path(directory)
-            self.path_var.set(f"저장 경로: {self.output_dir}")
+        else:
+            self.board_var.set("맵 미리보기 대기")
+        self.status_var.set("저장 맵과 점수 초기화 완료 · 현재 영상은 미리보기입니다.")
 
     def save_results(self) -> None:
         """UI에 보이는 맵/위치/영상 이미지와 CSV, JSON을 한 번에 저장한다."""
@@ -1406,11 +1371,11 @@ class CvGameApp:
                     if warped is None:
                         warped = self.board.warp(corrected, H)
                     rectified = draw_rectified(warped, self.reader, self.robot, self.config)
-            save_output(self.output_dir, self.reader, self.board, self.robot,
+            save_output(self.output_dir / "debug", self.reader, self.board, self.robot,
                         self.frame_index, self.calibration is not None,
                         overlay, rectified,
                         collected_blue_cells=tuple(self.collected_blue_cells))
-            self.status_var.set(f"저장 완료: {self.output_dir}")
+            self.status_var.set("결과 저장 완료 · 1_Vision/output/debug/")
         except Exception as exc:
             messagebox.showerror("파일 저장 실패", str(exc))
 
@@ -1424,10 +1389,25 @@ class CvGameApp:
             self.cap = None
         self._capture_source = None
         self._capture_failure_count = 0
+        if hasattr(self,"_times"):
+            self._times.clear()
+            self._input_kind="중지"
+            self._last_frame=None
+            self._last_preview_frame=None
+            self._selecting_corners=False
+            self._selection_points=[]
+            self._selection_overlay=None
+            self._sync_lock_button()
+            if self.frame_index>=0:
+                self._invalidate_state("stopped")
+            self.robot=None
+            self.robot_var.set("입력 중지")
+            self._refresh_matrix()
         if not silent:
             self.status_var.set("입력 중지 (현재 행렬은 유지)")
 
     def _on_close(self) -> None:
+        self.root.after_cancel(self._status_timer)
         if (
             self._lens_calibration_process is not None
             and self._lens_calibration_process.poll() is None

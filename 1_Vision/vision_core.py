@@ -116,8 +116,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "cell_width_cm": 14.0,
         "cell_height_cm": 14.0,
         "marker_centered": True,
-        "marker_forward_offset_cm": 0.0,
-        "marker_right_offset_cm": 0.0,
+        "offset_x_cm": 0.0,
+        "offset_y_cm": 0.0,
     },
 }
 
@@ -429,7 +429,7 @@ def update_camera_geometry_correction(
 
     board_width = float(config.get("printed_board_width_cm", 82.0))
     board_height = float(config.get("printed_board_height_cm", 82.0))
-    if config.get('studio_homography') and (board.manual_polygon is not None or config.get('board_corner_mode') in ('inner_corner','marker_center')):
+    if board.manual_polygon is not None or config.get("board_corner_mode") in ("inner_corner","marker_center"):
         board_width=float(settings['cell_width_cm'])*int(config['grid_cols'])
         board_height=float(settings['cell_height_cm'])*int(config['grid_rows'])
     if board_width <= 0.0 or board_height <= 0.0:
@@ -674,30 +674,15 @@ def locate_robot(markers: dict[int, np.ndarray], H: Optional[np.ndarray], config
     # 마커 상단 변의 중점을 앞으로 향하는 벡터로 정의한다.
     heading = float(marker_geometry["heading_deg"])
 
-    # 마커가 실제 로봇 중심 바로 위에 있지 않으면 로봇 진행방향 기준
-    # 전후/좌우 장착 오프셋을 회전시켜 실제 바닥 중심으로 되돌린다.
+    # Map-fixed residuals are applied after parallax, before cell indexing.
     geometry = config.get("robot_geometry_correction") or {}
     offset_applied = False
-    if (
-        bool(correction.get("enabled", False))
-        and correction.get("mode") == "geometry"
-        and bool(geometry.get("enabled", False))
-        and not bool(geometry.get("marker_centered", True))
-    ):
-        forward_cm = float(geometry.get("marker_forward_offset_cm", 0.0))
-        right_cm = float(geometry.get("marker_right_offset_cm", 0.0))
-        board_width = float(config.get("printed_board_width_cm", 82.0))
-        board_height = float(config.get("printed_board_height_cm", 82.0))
-        pitch_x = board_width / float(config["grid_cols"])
-        pitch_y = board_height / float(config["grid_rows"])
-        angle = math.radians(heading)
-        x_cells -= (
-            forward_cm * math.sin(angle) + right_cm * math.cos(angle)
-        ) / pitch_x
-        y_cells -= (
-            -forward_cm * math.cos(angle) + right_cm * math.sin(angle)
-        ) / pitch_y
-        offset_applied = True
+    if geometry.get("enabled"):
+        dx=float(geometry.get("offset_x_cm",0))
+        dy=float(geometry.get("offset_y_cm",0))
+        x_cells += dx / float(geometry.get("cell_width_cm",14))
+        y_cells += dy / float(geometry.get("cell_height_cm",14))
+        offset_applied = bool(dx or dy)
 
     # `inside_board` must describe the final coordinates that consumers
     # actually index with, after both height and mounting-offset correction.
@@ -871,7 +856,11 @@ def read_one_frame(frame: np.ndarray, detector: MarkerDetector,
     detector.robot_marker_id=int(config["robot_marker_id"])
     markers = detector.detect(corrected, required_ids=required) if required else detector.detect(corrected)
     board.geometry_locked = bool(map_reader.locked)
-    H = board.update(markers)
+    if getattr(board,"manual_only",False) and board.manual_polygon is None:
+        H = board.last_H = board.last_polygon = None
+        board.status = "missing"
+    else:
+        H = board.update(markers)
     # The fixed-board pose changes only with geometry, calibration or settings.
     geo=config.get('robot_geometry_correction') or {}
     if getattr(board,'coherent',None) is not None and geo.get('enabled'):
