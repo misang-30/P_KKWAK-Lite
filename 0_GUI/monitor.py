@@ -46,7 +46,12 @@ def status(data, now):
 def show(root, folder):
     import tkinter as tk
     from PIL import ImageTk
-    root.title("KKWAK   /   Vision Monitor")
+    root.title("KKWAK Studio · Vision Monitor")
+    icons = Path(__file__).resolve().parent / "assets"
+    if root.tk.call("tk","windowingsystem")=="win32":
+        root.iconbitmap(default=str(icons / "microduck.ico"))
+    else:
+        root.iconphoto(True,tk.PhotoImage(file=str(icons / "microduck.png")))
     root.geometry("1100x700")
     root.minsize(820, 560)
     c = tk.Canvas(root, bg=PAPER, highlightthickness=0)
@@ -60,7 +65,7 @@ def show(root, folder):
         w, h = c.winfo_width(), c.winfo_height()
         c.delete("all")
         c.create_rectangle(0, 0, w, 70, fill=INK, outline="")
-        text(26, 34, "KKWAK    /    VISION", 22, "white", True)
+        text(26, 34, "KKWAK Studio    /    VISION", 22, "white", True)
         valid = mode in ("CAMERA", "VIDEO", "DEMO  ·  정지 화면")
         text(w-26, 34, "●   " + mode, 16, "#79e2c5" if valid else "#ffd18d", True, "e")
         if not valid:

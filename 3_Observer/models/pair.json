@@ -1,0 +1,9 @@
+{
+  "name": "D_joint_200000000",
+  "steps": 200000000,
+  "source_sha256": "917d20b404a7024474736ca3e6feae14bca97eeed060d9f33c520ccf897c7b07",
+  "input_dim": 110,
+  "frozen_observer_source": "7943a57e4f49a381bcb79481a0d26496c25919d5c723859798bad3f85f224f50",
+  "actor_sha256": "03c1363395f7463d4d7d23ab6e5508ac70b38b89396012354a414a14dc7876f3",
+  "observer_sha256": "c2d590acaba9b12da8e062feef06ccf81912749b87e1e2de1a6b1e9e16ae0098"
+}

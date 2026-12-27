@@ -85,7 +85,13 @@ class CvGameApp:
         self._selecting_corners = False
         self._selection_points = []
         self._selection_overlay = None
-        self.root.title(f"꽥꽥이 스튜디오 | CVgame · {config['grid_rows']}×{config['grid_cols']} 맵 인식")
+        self.root.title("KKWAK Studio")
+        self.duck = tk.PhotoImage(file=str(GUI / "assets/microduck.png"))
+        if sys.platform == "win32":
+            self.root.iconbitmap(default=str(GUI / "assets/microduck.ico"))
+            self.root.iconbitmap(str(GUI / "assets/microduck.ico"))
+        else:
+            self.root.iconphoto(True,self.duck)
         self.root.geometry(f"{min(1440, root.winfo_screenwidth()-36)}x{min(875,root.winfo_screenheight()-95)}")
         self.root.minsize(1024, 620)
 
@@ -178,9 +184,13 @@ class CvGameApp:
         outer = ttk.Frame(self.root, padding=10)
         outer.pack(fill="both", expand=True)
 
-        header=tk.Frame(outer,bg='#17354a',padx=14,pady=9)
-        header.pack(fill='x',pady=(0,8))
-        tk.Label(header,text='CVgame  /  맵 인식 및 보정',font=('Malgun Gothic',15,'bold'),bg='#17354a',fg='white').pack(side='left')
+        header=tk.Frame(outer,bg="#17354a",padx=10,pady=5)
+        header.pack(fill="x",pady=(0,8))
+        tk.Label(header,image=self.duck,bg="#17354a").pack(side="left")
+        tk.Label(header,text="KKWAK Studio",font=("Segoe UI",16,"bold"),bg="#17354a",
+                 fg="white").pack(side="left",padx=(7,16))
+        tk.Label(header,text="맵 인식 및 보정",font=("Malgun Gothic",10),bg="#17354a",
+                 fg="#b9d9e7").pack(side="left")
         tk.Label(header,textvariable=self.geometry_status_var,font=('Malgun Gothic',10),bg='#17354a',fg='#b9d9e7').pack(side='right')
         style.configure("TNotebook.Tab", font=("Malgun Gothic",10,"bold"), padding=(16,5))
         style.configure("Accent.TButton", foreground="white", background="#116D67")
@@ -226,11 +236,36 @@ class CvGameApp:
         button(actions,"사진 열기",self.open_image)
         button(actions,"데모 테스트",self.show_demo,True)
         button(actions,"결과 저장",self.save_results)
-        ttk.Label(dev,text="숫자 행렬",font=("Malgun Gothic",10,"bold")).pack(side="left",padx=14)
-        self.matrix_text=tk.Text(dev,height=self.reader.rows,width=self.reader.cols*4+2,
-            font=("Consolas",9),bg="#162e40",fg="#cef6ed",state="disabled",wrap="none",relief="flat")
+        ttk.Separator(dev,orient="vertical").pack(side="left",fill="y",padx=14)
+        meta=ttk.Frame(dev)
+        meta.pack(side="left",padx=(0,12))
+        ttk.Label(meta,text="숫자 행렬",font=("Malgun Gothic",10,"bold")).pack(anchor="w")
+        ttk.Label(meta,text="행 ↓   열 →",font=("Malgun Gothic",9),foreground="#57738b").pack(anchor="w")
+        ttk.Button(meta,text="행렬 복사",command=self.copy_matrix).pack(pady=(5,0))
+        self.matrix_text=tk.Frame(dev,bg="#dee7ef",padx=1,pady=1)
         self.matrix_text.pack(side="left")
-        ttk.Label(dev,text="결과 저장 위치\n1_Vision/output/debug",justify="left").pack(side="left",padx=16)
+        self.matrix_values={}
+        for r in range(-1,self.reader.rows):
+            for c in range(-1,self.reader.cols):
+                header_cell=min(r,c)<0
+                cell=tk.Label(self.matrix_text,text="" if r==c==-1 else str(max(r,c)),width=4,
+                    bg="#e4edf6" if header_cell else "white",fg="#516b81",
+                    font=("Consolas",9,"bold"),pady=0,bd=0)
+                cell.grid(row=r+1,column=c+1,sticky="nsew",padx=1,pady=1)
+                if not header_cell:
+                    self.matrix_values[r,c]=cell
+        details=ttk.Frame(dev)
+        details.pack(side="left",padx=14)
+        for var in (self.board_var,self.robot_var):
+            ttk.Label(details,textvariable=var,wraplength=270,font=("Malgun Gothic",9)).pack(anchor="w")
+        ttk.Label(details,text="저장 위치  ·  1_Vision/output/debug",foreground="#536b80",
+                  font=("Malgun Gothic",9)).pack(anchor="w",pady=(4,0))
+        def fit_tab(event):
+            current = self.tabs.nametowidget(self.tabs.select())
+            self.root.after_idle(lambda: self.tabs.configure(height=max(76,current.winfo_reqheight())))
+            if self.cap is None and not self._selecting_corners:
+                self.root.after_idle(self._resize_still)
+        self.tabs.bind("<<NotebookTabChanged>>",fit_tab)
         self.telemetry=tk.Label(outer, text="",anchor="w",padx=10,pady=7,
             bg="#17354a",fg="#e5f8ff",font=("Malgun Gothic",9,"bold"))
         self.telemetry.pack(side="bottom",fill="x")
@@ -264,7 +299,7 @@ class CvGameApp:
         ttk.Label(matrix_box, text="행(row): 위→아래 / 열(col): 왼쪽→오른쪽",
                   justify="center").pack(pady=(10, 3))
         matrix_area = ttk.Frame(matrix_box)
-        matrix_area.pack(padx=6, pady=4, fill="both",expand=True)
+        
         self.cells: list[list[tk.Label]] = []
         for r in range(self.reader.rows):
             row_widgets: list[tk.Label] = []
@@ -279,14 +314,27 @@ class CvGameApp:
                 row_widgets.append(cell_label)
             self.cells.append(row_widgets)
 
-        ttk.Label(matrix_box, text="-1 미분류  |  0 OFF  |  1 빨강(장애물)\n"
-                                     "2 흰색(경로)  |  3 초록(도착)  |  4 파랑(코인)",
-                  justify="center").pack(pady=6)
-        ttk.Label(matrix_box, textvariable=self.board_var, font=("Arial", 10)).pack(pady=5)
-        ttk.Label(matrix_box, textvariable=self.robot_var,
-                  font=("Arial", 10, "bold"), wraplength=300).pack(pady=5)
+        legend=tk.Frame(matrix_box,bg="#ffffff",padx=5,pady=3)
+        self.palette={-1:("#e4eaf0","#56697c"),0:("#344355","white"),1:("#c93748","white"),
+                      2:("#ebf0f6","#203448"),3:("#00835c","white"),4:("#2466cb","white")}
+        for i,(code,label) in enumerate([(-1,"미분류"),(0,"꺼짐"),(1,"장애물"),(2,"경로"),(3,"도착"),(4,"코인")]):
+            col=i%3
+            legend.columnconfigure(col,weight=1,uniform="legend")
+            item=tk.Frame(legend,bg="white")
+            item.grid(row=i//3,column=col,sticky="w",padx=4,pady=2)
+            bg,fg=self.palette[code]
+            tk.Label(item,text=str(code),bg=bg,fg=fg,width=3,pady=0,
+                     font=("Consolas",10,"bold")).pack(side="left")
+            tk.Label(item,text=label,bg="white",fg="#314962",font=("Malgun Gothic",9)).pack(side="left",padx=4)
+        info=tk.Frame(matrix_box,bg="white",pady=3)
+        self.readouts=[]
+        for i,title in enumerate(["호모그래피","맵 상태","로봇 위치","방향"]):
+            info.columnconfigure(i,weight=1,uniform="pose")
+            tk.Label(info,text=title,bg="white",fg="#516a81",font=("Malgun Gothic",9)).grid(row=0,column=i)
+            val=tk.Label(info,text="—",bg="white",fg="#17354a",font=("Malgun Gothic",10,"bold"))
+            val.grid(row=1,column=i)
+            self.readouts.append(val)
         score = tk.Frame(matrix_box,bg="#163953",pady=7)
-        score.pack(fill="x",padx=6,pady=5)
         self.scores=[]
         for i,name in enumerate(("전체 코인","획득","남은 코인","진행률")):
             score.columnconfigure(i,weight=1,uniform="score")
@@ -294,7 +342,22 @@ class CvGameApp:
             value=tk.Label(score,text="0",bg="#163953",fg="#79e5d5",font=("Consolas",14,"bold"))
             value.grid(row=1,column=i)
             self.scores.append(value)
+        score.pack(side="bottom",fill="x",padx=6,pady=5)
+        info.pack(side="bottom",fill="x",padx=6,pady=3)
+        legend.pack(side="bottom",fill="x",padx=6,pady=3)
+        matrix_area.pack(padx=6,pady=4,fill="both",expand=True)
         self._refresh_status()
+
+    def _resize_still(self):
+        if self.overlay is not None and not self._selecting_corners:
+            self._set_preview(self.camera_label,self.overlay,"camera")
+        if self.rectified is not None:
+            self._set_preview(self.rectified_label,self.rectified,"rectified")
+
+    def copy_matrix(self):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(json.dumps(self.reader.terrain))
+        self.status_var.set("숫자 행렬을 JSON으로 복사했습니다.")
 
     def _refresh_status(self):
         camera = isinstance(self._capture_source,int)
@@ -312,6 +375,19 @@ class CvGameApp:
             tracked="맵 밖"
         mode = "수동" if self.map_mode.get()=="manual" else "자동"
         state = "잠금" if self.reader.locked else ("저장됨" if self._saved_map else "미리보기")
+        status=self.board.status
+        board={"manual":"수동","fresh":"정상","missing":"대기","cached_verified":"검증됨",
+               "locked":"고정","cached":"이전 값"}.get(status,"확인 중")
+        if self._selecting_corners:
+            board="지정 중"
+        elif getattr(self.board,"cache_invalid",False):
+            board="재보정"
+        elif self._input_kind in ("중지","재연결 중"):
+            board="중단"
+        for view,text,color in zip(self.readouts,(board,state,pos if pose and pose["inside_board"] else tracked,angle),
+               ("#00805d" if board in ("정상","검증됨","수동","고정") else "#99640b",
+                "#1461b8" if self.reader.locked else "#516a81","#17354a","#17354a")):
+            view.configure(text=text,fg=color)
         self.telemetry.configure(text="     |     ".join([
             f"입력  {source}", f"{fps:.1f} FPS", "렌즈  "+("ON" if self.calibration else "OFF"),
             f"맵  {mode} · {state}", f"로봇  {tracked}", f"위치  {pos}", f"방향  {angle}", f"통신  {self.link['mode']} · 미연동"]))
@@ -687,7 +763,7 @@ class CvGameApp:
             "9×7 사각형 체커보드(내부 코너 8×6), 한 칸 25 mm를 사용합니다.\n\n"
             "별도 촬영 창에서 체커보드를 화면 중앙·네 모서리·기울인 자세로 "
             "옮기면서 SPACE를 25번 누르세요.\n"
-            "CVgame 카메라는 보정 중 잠시 정지하며 완료 후 자동 재개됩니다.",
+            "KKWAK Studio 카메라는 보정 중 잠시 정지하며 완료 후 자동 재개됩니다.",
         ):
             return
 
@@ -1230,10 +1306,6 @@ class CvGameApp:
         if signature == getattr(self, "_matrix_signature", None):
             return
         self._matrix_signature = signature
-        bg = {
-            UNKNOWN: "#666666", OFF: "#1C1C1C", RED_OBSTACLE: "#D64343",
-            WHITE_PATH: "#ECECEC", GREEN_GOAL: "#37B968", BLUE_COIN: "#3978DB",
-        }
         for row in range(self.reader.rows):
             for col in range(self.reader.cols):
                 value = self.reader.terrain[row][col]
@@ -1242,31 +1314,24 @@ class CvGameApp:
                     self.robot is not None and self.robot["inside_board"]
                     and self.robot["row"] == row and self.robot["col"] == col
                 )
+                fill,ink=self.palette[value]
+                self.matrix_values[row,col].configure(text=str(value),
+                    bg="#ffe38a" if robot_here else "#ffffff",
+                    fg="#513600" if robot_here else "#213a51" if value in (0,2) else fill if value>0 else ink)
                 self.cells[row][col].configure(
-                    text=(f"4\n획득{' R' if robot_here else ''}"
-                          if blue_collected else f"{value}{'  R' if robot_here else ''}"),
-                    bg="#244A86" if blue_collected else bg[value],
-                    fg="#111111" if value == WHITE_PATH and not blue_collected else "white",
-                    relief="solid" if robot_here else "ridge",
-                    borderwidth=4 if robot_here else 2,
-                    highlightbackground=("#FFCC00" if robot_here else
-                                         "#244A86" if blue_collected else bg[value]),
-                )
+                    text=f"{value}" + (" ✓" if blue_collected else "") + ("  R" if robot_here else ""),
+                    bg="#244A86" if blue_collected else fill,fg=ink,
+                    relief="flat",bd=0,highlightthickness=3 if robot_here else 1,
+                    highlightbackground="#f1b718" if robot_here else "#cbd8e4" if value==2 else fill)
         total_blue = sum(value == BLUE_COIN for row in self.reader.terrain for value in row)
         collected = len(getattr(self, "collected_blue_cells", set()))
         if hasattr(self, "collection_var"):
             self.collection_var.set(
                 f"파랑 수집: {collected} / {total_blue}  |  남은 파랑: {max(0, total_blue-collected)}"
             )
-        lines = ["[" + ", ".join(f"{item:2d}" for item in row) + "]"
-                 for row in self.reader.terrain]
         progress=100*collected/total_blue if total_blue else 0
         for label,value in zip(self.scores,(total_blue,collected,max(0,total_blue-collected),f"{progress:.1f}%")):
             label.configure(text=str(value))
-        self.matrix_text.configure(state="normal")
-        self.matrix_text.delete("1.0", "end")
-        self.matrix_text.insert("1.0", "\n".join(lines))
-        self.matrix_text.configure(state="disabled")
 
     def change_mode(self):
         self._reset_geometry()
@@ -1419,7 +1484,7 @@ class CvGameApp:
 
 def main() -> None:
     """최상위 실행 진입점. 모듈을 import하는 것만으로 창이 뜨지 않게 분리한다."""
-    parser = argparse.ArgumentParser(description="CvGame 5x5 인쇄 맵 GUI")
+    parser = argparse.ArgumentParser(description="KKWAK Studio")
     parser.add_argument("--config", default=None, help="설정 JSON (기본은 config.json 자동 인식)")
     parser.add_argument("--camera", type=int, default=0, help="기본 USB 카메라 번호")
     parser.add_argument("--demo", action="store_true", help="실제 장비 없이 합성 이미지 테스트")
@@ -1449,9 +1514,12 @@ def main() -> None:
     )
     load_configured_height_correction(config, PROJECT_DIR)
     threads = configure_opencv(cv2)
-    print(f"CVgame revision: R4.0-stable-geometry | OpenCV threads={threads} | "
+    print(f"KKWAK Studio revision: R4.0-stable-geometry | OpenCV threads={threads} | "
           f"camera cap={env_int('KKWAK_CV_FPS',30,15,60)} FPS | "
           f"preview={env_int('KKWAK_CV_PREVIEW_FPS',10,5,30)} FPS", flush=True)
+    if sys.platform=="win32":
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("KKWAK.Studio")
     root = tk.Tk()
     app = CvGameApp(root, config, camera_index=args.camera, config_path=config_file)
     if args.demo:

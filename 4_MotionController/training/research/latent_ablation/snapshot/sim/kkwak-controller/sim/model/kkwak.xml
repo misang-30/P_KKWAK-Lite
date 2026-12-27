@@ -1,0 +1,140 @@
+<mujoco model="kkwak">
+  <!-- 자동 생성: sim/tools/build_model.py (CAD STEP 조립 + 인쇄 STL). 직접 고치지 말고 생성기를 고치세요. -->
+  <compiler angle="radian" meshdir="meshes" autolimits="true"/>
+  <option timestep="0.001" integrator="implicitfast" gravity="0 0 -9.81"/>
+  <size memory="20M"/>
+  <visual><global offwidth="1280" offheight="720"/><quality shadowsize="2048"/></visual>
+  <default>
+    <default class="robot"><geom contype="1" conaffinity="2" condim="3" friction="0.55 0.01 0.001" density="0"/></default>
+    <default class="foot"><geom contype="1" conaffinity="2" condim="3" friction="0.55 0.01 0.001" rgba="0.15 0.15 0.15 1"/></default>
+    <default class="ghost"><geom contype="0" conaffinity="0" rgba="0 0 0 0"/></default>
+    <default class="servo">
+      <joint damping="0.012" armature="6e-05" range="-3.1 3.1"/>
+      <position kp="1.2" forcerange="-0.216 0.216" ctrlrange="-3.14 3.14"/>
+    </default>
+  </default>
+  <asset>
+    <texture name="grid" type="2d" builtin="checker" rgb1="0.86 0.81 0.70" rgb2="0.80 0.74 0.62" width="512" height="512"/>
+    <material name="floor" texture="grid" texrepeat="12 12" reflectance="0.05"/>
+    <material name="shell" rgba="0.95 0.93 0.88 1"/>
+    <material name="frame" rgba="0.25 0.27 0.30 1"/>
+    <material name="servo" rgba="0.18 0.32 0.62 1"/>
+    <mesh name="torso_frame" file="torso_frame.stl"/>
+    <mesh name="torso_bottom" file="torso_bottom.stl"/>
+    <mesh name="torso_top" file="torso_top.stl"/>
+    <mesh name="femur_R1" file="femur_R1.stl"/>
+    <mesh name="foot_R3" file="foot_R3.stl"/>
+    <mesh name="femur_R2" file="femur_R2.stl"/>
+    <mesh name="foot_R4" file="foot_R4.stl"/>
+    <mesh name="femur_L1" file="femur_L1.stl"/>
+    <mesh name="foot_L3" file="foot_L3.stl"/>
+    <mesh name="femur_L2" file="femur_L2.stl"/>
+    <mesh name="foot_L4" file="foot_L4.stl"/>
+  </asset>
+  <worldbody>
+    <light pos="0.3 -0.3 1.2" dir="-0.2 0.2 -1" diffuse="0.9 0.9 0.85"/>
+    <geom name="floor" type="plane" size="3 3 0.05" material="floor" contype="2" conaffinity="1" friction="0.55 0.01 0.001"/>
+    <!-- 실제 5x5 맵과 같은 14 cm 셀. 시각 전용이며 접촉 물리는 기존 floor가 담당한다. -->
+    <geom name="board_r0_c0" type="box" pos="-0.28 0.28 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r0_c1" type="box" pos="-0.14 0.28 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r0_c2" type="box" pos="0 0.28 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r0_c3" type="box" pos="0.14 0.28 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r0_c4" type="box" pos="0.28 0.28 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r1_c0" type="box" pos="-0.28 0.14 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r1_c1" type="box" pos="-0.14 0.14 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r1_c2" type="box" pos="0 0.14 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r1_c3" type="box" pos="0.14 0.14 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r1_c4" type="box" pos="0.28 0.14 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r2_c0" type="box" pos="-0.28 0 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r2_c1" type="box" pos="-0.14 0 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r2_c2" type="box" pos="0 0 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r2_c3" type="box" pos="0.14 0 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r2_c4" type="box" pos="0.28 0 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r3_c0" type="box" pos="-0.28 -0.14 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r3_c1" type="box" pos="-0.14 -0.14 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r3_c2" type="box" pos="0 -0.14 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r3_c3" type="box" pos="0.14 -0.14 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r3_c4" type="box" pos="0.28 -0.14 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r4_c0" type="box" pos="-0.28 -0.28 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r4_c1" type="box" pos="-0.14 -0.28 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r4_c2" type="box" pos="0 -0.28 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r4_c3" type="box" pos="0.14 -0.28 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <geom name="board_r4_c4" type="box" pos="0.28 -0.28 0.0005" size="0.069 0.069 0.0005" rgba="0.94 0.96 0.98 1" contype="0" conaffinity="0" group="1"/>
+    <body name="torso" pos="0 0 0.012">
+      <freejoint name="root"/>
+            <geom name="torso_frame" type="mesh" mesh="torso_frame" mass="0.01364" class="robot" material="frame"/>
+      <geom name="torso_bottom" type="mesh" mesh="torso_bottom" mass="0.00687" class="robot" material="shell"/>
+      <geom name="torso_top" type="mesh" mesh="torso_top" mass="0.01029" class="robot" material="shell"/>
+      <geom name="servo_R1" type="box" size="0.0114 0.01135 0.0062" pos="0.01905 -0.0254 0.052975" quat="0 0 0.707107 0.707107" mass="0.0134" class="robot" material="servo"/>
+      <geom name="servo_R2" type="box" size="0.0114 0.01135 0.0062" pos="-0.01905 -0.0254 0.052975" quat="0.707107 0.707107 -5.63022e-24 -0" mass="0.0134" class="robot" material="servo"/>
+      <geom name="servo_L1" type="box" size="0.0114 0.01135 0.0062" pos="0.01905 0.0254 0.052975" quat="0 0 0.707107 0.707107" mass="0.0134" class="robot" material="servo"/>
+      <geom name="servo_L2" type="box" size="0.0114 0.01135 0.0062" pos="-0.01905 0.0254 0.052975" quat="0.707107 0.707107 -0 -0" mass="0.0134" class="robot" material="servo"/>
+      <geom name="electronics" type="box" size="0.02 0.014 0.004" pos="0 0 0.030" mass="0.0200" class="ghost"/>
+      <site name="imu" pos="0 0 0.03"/>
+
+      <body name="femur_R1" pos="0.0242 -0.0254 0.06725">
+        <joint name="R1" axis="4.59877e-17 4.25041e-16 1" class="servo"/>
+        <geom name="femur_R1" type="mesh" mesh="femur_R1" mass="0.00236" class="robot" material="shell"/>
+        <geom name="servo_R3" type="box" size="0.0114 0.01135 0.0062" pos="0.028554 -0.0235315 -0.0251522" quat="0.270598 -0.653281 0.270598 0.653281" mass="0.0134" class="robot" material="servo"/>
+        <body name="foot_R3" pos="0.0181153 -0.0339702 -0.02019">
+          <joint name="R3" axis="0.707107 0.707107 1.71168e-16" class="servo"/>
+          <geom name="foot_R3" type="mesh" mesh="foot_R3" mass="0.00229" class="robot" material="shell"/>
+          <geom name="tip_R3" type="sphere" size="0.0035" pos="0.0121382 0.0143127 -0.0433723" mass="0.0005" class="foot"/>
+          <site name="tip_R3" pos="0.0121382 0.0143127 -0.0468723"/>
+        </body>
+      </body>
+      <body name="femur_R2" pos="-0.0242 -0.0254 0.06725">
+        <joint name="R2" axis="5.57042e-16 -5.963e-16 1" class="servo"/>
+        <geom name="femur_R2" type="mesh" mesh="femur_R2" mass="0.00237" class="robot" material="shell"/>
+        <geom name="servo_R4" type="box" size="0.0114 0.01135 0.0062" pos="-0.0282092 -0.0238762 -0.02534" quat="0.270598 0.653281 0.270598 -0.653281" mass="0.0134" class="robot" material="servo"/>
+        <body name="foot_R4" pos="-0.0181153 -0.0339702 -0.02019">
+          <joint name="R4" axis="-0.707107 0.707107 1.71168e-16" class="servo"/>
+          <geom name="foot_R4" type="mesh" mesh="foot_R4" mass="0.00230" class="robot" material="shell"/>
+          <geom name="tip_R4" type="sphere" size="0.0035" pos="-0.011792 0.0139665 -0.04356" mass="0.0005" class="foot"/>
+          <site name="tip_R4" pos="-0.011792 0.0139665 -0.04706"/>
+        </body>
+      </body>
+      <body name="femur_L1" pos="0.0242 0.0254 0.06725">
+        <joint name="L1" axis="1.65394e-16 -3.05634e-16 1" class="servo"/>
+        <geom name="femur_L1" type="mesh" mesh="femur_L1" mass="0.00236" class="robot" material="shell"/>
+        <geom name="servo_L3" type="box" size="0.0114 0.01135 0.0062" pos="0.0284312 0.0236543 -0.0251522" quat="0.653281 -0.270598 0.653281 0.270598" mass="0.0134" class="robot" material="servo"/>
+        <body name="foot_L3" pos="0.0181153 0.0339702 -0.02019">
+          <joint name="L3" axis="0.707107 -0.707107 -3.33067e-16" class="servo"/>
+          <geom name="foot_L3" type="mesh" mesh="foot_L3" mass="0.00230" class="robot" material="shell"/>
+          <geom name="tip_L3" type="sphere" size="0.0035" pos="0.012014 -0.0141884 -0.0433723" mass="0.0005" class="foot"/>
+          <site name="tip_L3" pos="0.012014 -0.0141884 -0.0468723"/>
+        </body>
+      </body>
+      <body name="femur_L2" pos="-0.0242 0.0254 0.06725">
+        <joint name="L2" axis="-6.50361e-17 3.79937e-16 1" class="servo"/>
+        <geom name="femur_L2" type="mesh" mesh="femur_L2" mass="0.00236" class="robot" material="shell"/>
+        <geom name="servo_L4" type="box" size="0.0114 0.01135 0.0062" pos="-0.0282092 0.0238762 -0.02534" quat="0.653281 0.270598 0.653281 -0.270598" mass="0.0134" class="robot" material="servo"/>
+        <body name="foot_L4" pos="-0.0181153 0.0339702 -0.02019">
+          <joint name="L4" axis="-0.707107 -0.707107 -3.33067e-16" class="servo"/>
+          <geom name="foot_L4" type="mesh" mesh="foot_L4" mass="0.00229" class="robot" material="shell"/>
+          <geom name="tip_L4" type="sphere" size="0.0035" pos="-0.0117935 -0.013968 -0.04356" mass="0.0005" class="foot"/>
+          <site name="tip_L4" pos="-0.0117935 -0.013968 -0.04706"/>
+        </body>
+      </body>
+    </body>
+    <body name="ball" pos="0.2 0 0.02">
+      <freejoint name="ball"/>
+      <!-- 필드랩과 같은 탁구공(fieldspec.json: r 0.020 m, 2.7 g), 얇은 껍질 관성 -->
+      <geom name="ball" type="sphere" size="0.02" mass="0.0027" shellinertia="true" rgba="0.97 0.55 0.12 1" contype="3" conaffinity="3" condim="6" friction="0.35 0.002 0.0002"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="R1" joint="R1" class="servo"/>
+    <position name="R2" joint="R2" class="servo"/>
+    <position name="L1" joint="L1" class="servo"/>
+    <position name="L2" joint="L2" class="servo"/>
+    <position name="R3" joint="R3" class="servo"/>
+    <position name="R4" joint="R4" class="servo"/>
+    <position name="L3" joint="L3" class="servo"/>
+    <position name="L4" joint="L4" class="servo"/>
+  </actuator>
+  <sensor>
+    <framequat name="torso_quat" objtype="site" objname="imu"/>
+    <framepos name="torso_pos" objtype="site" objname="imu"/>
+  </sensor>
+</mujoco>

@@ -1,0 +1,30 @@
+{
+  "steps": 200000000,
+  "seed": 20261211,
+  "variants": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G"
+  ],
+  "modes": [
+    "frozen",
+    "joint"
+  ],
+  "worlds": 6000,
+  "rollout": 16,
+  "minibatch": 1024,
+  "epochs": 2,
+  "learning_rate": 2e-05,
+  "anchor_weight": 0.9,
+  "warm_epochs": 25,
+  "map_bank_size": 4096,
+  "eval_trials_per_suite": 120,
+  "eval_seconds": 65,
+  "eval_seed": 92061211,
+  "physics_backend": "fused",
+  "save_every": 5
+}

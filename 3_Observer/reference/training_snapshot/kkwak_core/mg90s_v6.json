@@ -1,0 +1,8 @@
+{
+  "schema": "kkwak-mg90s-v6-1",
+  "sources": {"manufacturer": "https://towerpro.com.tw/product/mg90s-3/", "actuator_model": "https://www.roboticsproceedings.org/rss14/p10.html", "source_notes": "Manufacturer lists torque at 4.8 and 6.6 V, speed at 4.8 and 6.0 V; not measured on this robot. Manufacturer dead band 1 us; reseller values vary. Do not use simulated voltage range as hardware operating advice."},
+  "spec": {"speed_voltage_v": [4.8,6.0], "speed_deg_s": [600,750], "stall_voltage_v": [4.8,6.6], "stall_kgf_cm": [1.8,2.2], "deadband_us": 1.0},
+  "hypotheses": {"supply_v": 5.0, "voltage_range_v": [4.5,6.0], "motor_speed_factor": [0.65,1.05], "motor_torque_factor": [0.65,1.05], "kp_nm_rad": 1.2, "kd_nm_s_rad": 0.008, "motor_tau_s": 0.012, "reversal_tau_s": 0.025, "idle_current_a": 0.05, "stall_current_a": 0.65, "supply_resistance_ohm": 0.12, "deadband_us_range": [1.0,5.0], "backlash_deg_range": [0,2], "joint_damping_nm_s_rad": 0.012, "coulomb_nm": 0.004, "stiction_nm": 0.007, "reflected_inertia_kg_m2": 0.00006, "isolated_effective_inertia_kg_m2": 0.00018, "pwm_us_per_degree": 11.11111111111111},
+  "prior_cad": {"mass_scale_range": [0.85,1.25], "link_factor_range": [0.9,1.1], "com_offset_m_range": [-0.006,0.006], "friction_range": [0.3,0.85], "zero_deg_range": [-3,3], "damping_scale_range": [0.7,1.5], "cable_force_n_range": [-0.06,0.06]},
+  "measured": {"timing_file": "runs/real_log_fit/empirical_timing.json", "note": "Recorded successful-command timing only; motor loads, current, voltage and joint state were not measured."}
+}

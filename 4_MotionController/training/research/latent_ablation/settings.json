@@ -1,0 +1,35 @@
+{
+  "steps": 210000000,
+  "seed": 20261211,
+  "variants": [
+    "D"
+  ],
+  "modes": [
+    "joint"
+  ],
+  "worlds": 512,
+  "rollout": 16,
+  "minibatch": 1024,
+  "epochs": 2,
+  "learning_rate": 2e-05,
+  "anchor_weight": 0.9,
+  "warm_epochs": 25,
+  "map_bank_size": 4096,
+  "eval_trials_per_suite": 120,
+  "eval_seconds": 65,
+  "eval_seed": 92061211,
+  "physics_backend": "fused",
+  "save_every": 1,
+  "base_sha256": "917d20b404a7024474736ca3e6feae14bca97eeed060d9f33c520ccf897c7b07",
+  "path_reward": {
+    "progress_weight": 65.0,
+    "progress_gate_m": 0.045,
+    "error_scale_m": 0.035,
+    "cross_weight": 0.45,
+    "lateral_change_weight": 0.08,
+    "recovery_weight": 12.0,
+    "corner_scale_m": 0.025,
+    "failure_penalty": 25.0,
+    "timeout_penalty": 10.0
+  }
+}

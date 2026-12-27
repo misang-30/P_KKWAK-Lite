@@ -1,0 +1,63 @@
+[
+  {
+    "now_s": 1.0,
+    "previous_action": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "packet": {
+      "capture_s": 0.99,
+      "x_m": 0.1,
+      "y_m": 0.2,
+      "yaw_rad": 0.0
+    }
+  },
+  {
+    "now_s": 1.04,
+    "previous_action": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "packet": null
+  },
+  {
+    "now_s": 1.08,
+    "previous_action": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "packet": null
+  },
+  {
+    "now_s": 1.32,
+    "previous_action": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "packet": null
+  }
+]
