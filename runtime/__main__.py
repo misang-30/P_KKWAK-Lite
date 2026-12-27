@@ -1,8 +1,7 @@
 """Run from the KKWAK_Lite root with python -m runtime."""
 import sys
-from .system import ROOT
 
-sys.path.insert(0, str(ROOT / "5_Communication"))
+
 from .timing import precise_timer
 
 def main():

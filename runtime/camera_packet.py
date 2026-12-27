@@ -1,8 +1,8 @@
 import math
-from .camera_observer import PosePacket
+from kkwak_observer.camera_observer import PosePacket
 
 def cvgame_packet(state, capture_s, pitch_x_m, pitch_y_m, *, allow_edge=False):
-    from .spatial_guard import geometry_valid
+    from .planner import geometry_valid
     if state.get("grid_shape") != [5, 5]:
         raise ValueError("Expected CVGame 5x5 continuous board coordinates.")
     if state.get("capture_status", "ok") != "ok" or not state.get("map_locked"):

@@ -4,7 +4,7 @@ PC가 계산한 8개 관절 목표값을 ESP32와 주고받는 모듈입니다. 
 
 ## 설치 및 점검
 
-기존 5_Communication을 프로젝트 밖으로 백업하고 같은 위치에 새 폴더를 둡니다. runtime도 함께 교체합니다. 아래 명령은 KKWAK_Lite 루트에서 실행합니다.
+아래 명령은 KKWAK_Lite 루트에서 실행합니다.
 
 ```bash
 python -m pip install -r 5_Communication/requirements.txt

@@ -5,10 +5,10 @@
 ```powershell
 python -m pip install -r requirements.txt
 python main.py
-python tools/RL_Simulator/simulator.py
+python ../training/PathPlanner/simulator.py
 ```
 
-직접 학습하려면 `python -m pip install -r tools/RL_Simulator/requirements.txt` 후 `python tools/RL_Simulator/train.py --updates 100 --envs 16 --steps 64 --device cpu --out runs/first`를 실행한다. 기존 모델은 덮어쓰지 않는다. 누락된 원본 도구는 `tools/RL_Simulator/legacy/`에 참고용으로 보존했다.
+직접 학습하려면 `python -m pip install -r ../training/PathPlanner/requirements.txt` 후 `python ../training/PathPlanner/train.py --updates 100 --envs 16 --steps 64 --device cpu --out runs/first`를 실행한다. 기존 모델은 덮어쓰지 않는다.
 
 ## 1. 목적
 Vision에서 인식한 5×5 LED 맵과 로봇의 위치·방향을 받아 이동 경로를 생성한다. 파란 물자를 수집하고 빨간 위험 칸을 피하며 초록 기지로 이동하는 것이 임무다. 이 모듈은 모터를 제어하지 않는다.
@@ -37,7 +37,8 @@ python -m unittest discover -s tests -v
 | core/led_rl/rules.py | V6 거리 기반 보상 보조 |
 | core/led_rl/map_generator.py, grid_utils.py | 맵 생성 및 격자 유틸리티 |
 | core/led_rl/planner.py | 경로 결과 자료형 |
-| reference/legacy_core/ | 리팩토링 전 원본 보관 (실행 경로에서 제외) |
+| core/route_tracker.py, route_monitor.py | 경유점 도달, 정체 및 우회 판단 |
+| core/spatial_guard.py | 경계 검사와 BFS 재계획 |
 
 ## 4. 맵과 신경망 입력
 맵은 행·열 인덱스가 0~4인 5×5 배열이다. 색상 코드는 UNKNOWN=-1, OFF=0, RED=1, WHITE=2, GREEN=3, BLUE=4이다. 방향은 위=0, 오른쪽=1, 아래=2, 왼쪽=3이다. 행동 인덱스는 위=0, 아래=1, 왼쪽=2, 오른쪽=3, 대기=4로 방향 인덱스와 다르다.
@@ -60,7 +61,7 @@ Actor는 136 → 256 → 256 → 5 구조의 MLP이며 은닉층 활성화는 ta
 예를 들어 물자 수집 +30, 마지막 물자 추가 +50, 임무 완료 +200, 이동 -1, 재방문 -2, 산불 및 시간 초과 -100이다. BFS 거리 기반 보상과 방문 이력도 사용한다. 정확한 규칙은 environment.py 및 rules.py에 있다.
 
 ### 5.1 가중치를 만드는 도구
-배포 NPZ의 `source_format`은 `led-torch-ppo-v1`이다. 따라서 PyTorch 기반 학습 모델에서 내보낸 형식임을 강하게 뒷받침한다. 실제 학습 진입점과 변환 스크립트는 현재 ZIP에 없다. `tools/RL_Simulator/`에 기존 시뮬레이터 일부가 추가되었으나 학습 진입점과 변환 스크립트는 여전히 누락되어 있다. `reference/legacy_core/led_rl/numpy_ppo.py`는 별도 NumPy PPO 구현이며 현재 배포 가중치 생성에 사용했다고 단정할 수 없다.
+현재 가중치의 원래 훈련 절차는 확인되지 않았다. 별도 교육용 PPO를 training/PathPlanner에서 제공한다.
 
 일반적인 PyTorch 학습 흐름은 신경망 초기화 → 환경에서 rollout 수집 → PPO 손실 계산 → `loss.backward()` → optimizer 갱신 → 반복 → 학습 가중치 저장 → NumPy 배열로 변환 및 NPZ 저장이다. 이는 설명용 흐름이며 원본 학습 스크립트의 정확한 명령은 아니다.
 
@@ -86,58 +87,7 @@ Actor의 W0(136×256), W1(256×256), W2(256×5)와 각 편향은 학습으로 �
 ## 6. 중요한 배포 규칙
 학습 환경과 배포 환경은 다르다. `policy_unlocked.py`는 파란 물자가 남아 있어도 초록 진입을 허용하며 `goal_early`로 종료한다. 원본 `success`는 이 경우에도 참일 수 있다. 새 인터페이스는 이를 보존하고 별도 `mission_complete`로 모든 파란 칸 방문과 안전한 기지 도착을 확인한다. `safe`는 격자상의 기하학적 안전성이지 실제 하드웨어 안전 인증이 아니다.
 
-## 7. 검증 및 남은 작업
-독립 실행 예시와 단위 테스트 3개(정상 경로, 미완료 임무, 잘못된 맵)를 통과했다. 기존 drive의 실제 위치 보정, `safe_replan`, `avoid_stalled_step`, 실시간 경로 추종 및 통신은 아직 이식하지 않았다. 기존 Studio와 동일 맵 비교 및 실물 검증도 남아 있다. `reference/`의 원본 파일은 독립 실행하지 않는다.
-
-## 8. RL Simulator 사용 및 학습
-
-상세 설치, 학습, 평가, 가중치 변환 및 누락 파일 목록은 [RL Simulator 사용 가이드](tools/RL_Simulator/README.md)를 참고한다.
-
-```text
-2_PathPlanner/
-├── config/
-├── core/
-├── models/
-├── tools/
-│   └── RL_Simulator/   # 학습 도구 및 과거 결과
-├── output/
-├── reference/
-├── tests/
-├── main.py
-└── path_planner.py
-```
-
-학습 흐름: 가상 맵 생성 → 상태/행동/보상 수집 → PyTorch PPO 가중치 갱신 → PT 체크포인트 저장 → 전문가 미세 조정 및 NPZ 변환 → PathPlanner 추론.
-
-현재 시뮬레이터에는 과거 설정과 평가 기록이 있지만 `scripts/train_ppo_gpu.py`, `led_rl/torch_ppo.py`, `simulator_gui.py`, `best.pt` 등이 없다. 따라서 원본 학습의 정확한 재현은 불가능하다. 별도의 교육용 복구판은 GUI와 신규 PPO 학습을 제공한다. 기존 NPZ를 사용하는 상위 추론에는 영향을 주지 않는다.
-
-### 8.1 확인된 과거 학습 기록
-
-| 항목 | 시뮬레이터 기록 |
-|---|---:|
-| 목표 학습 스텝 | 2,000,000,000 |
-| 최우수 평가 시점 | 1,979,777,024 |
-| 병렬 환경 / horizon | 1,024 / 64 |
-| 미니배치 / epoch | 4,096 / 8 |
-| 맵 뱅크 / 갱신 주기 | 8,192 / 50 업데이트 |
-| 평가 맵 수 / 성공률 | 500 / 100% |
-| 평균 이동 횟수 | 12.102 |
-
-출처: `tools/RL_Simulator/artifacts/collect_all_run/run_config.json`, `best.json`. 이 기록은 현재 NPZ의 메타데이터(49,348,608 스텝)와 다르며 동일 체크포인트에서 파생되었다는 증거는 아직 없다.
-
-### 8.2 모델 적용
-
-원본 학습 및 변환 코드 복구 후 생성한 NPZ는 기존 모델과 다른 이름으로 `models/`에 저장하고 `config/planner.json`의 `model` 값을 수정한다. `python main.py` 및 단위 테스트로 확인한다. 기존 모델은 보존한다.
-
-## 9. 기여 및 검증 범위
-
-본 모듈은 기존 팀 프로젝트의 모델과 알고리즘을 보존하여 재구성한 것이다. 기존 학습 기여와 이번 모듈화 작업은 구분한다. 이번 리팩토링에서는 V6 실행 경로를 단일화하고 구버전은 reference/legacy_core에 보관했다. 기존 모델 가중치와 배포 경로 알고리즘은 유지했다. 단위 테스트 3개 및 고정 난수 맵 100개의 전체 출력 비교를 통과했다. CPU PPO 2회 업데이트를 확인했다. GUI, CUDA, 장시간 수렴 및 실물 연동은 미검증이다. 기존 내부 import 경로를 직접 사용하는 외부 프로그램은 새 경로로 수정해야 한다.
-
-## 복구된 학습 시뮬레이터
-
-[교육용 복구판 사용 설명서](tools/RL_Simulator/README.md) — 기존 모델 시각화 및 PyTorch PPO 신규 학습. 원본 GPU 학습 코드와는 구분한다.
-
-## 6. 학습 데이터는 어디에서 오는가? (초보자 실습)
+## 7. 학습 데이터는 어디에서 오는가? (초보자 실습)
 
 이미지 분류와 달리 정답 경로 파일을 미리 만들 필요가 없다. `MapGenerator.generate()`가 시작점, 목표점, 빨간 장애물 1~6개, 파란 물자 1~3개(환경 기본값)를 무작위 배치한다. `grid_utils.reachable()`은 BFS로 시작점에서 목표점까지 연결되는지 확인한다. 단, 이 검사는 모든 물자 수집 가능성이나 40스텝 내 완료를 보장하지 않으며 잠긴 목표도 통과 가능한 것으로 본다.
 
@@ -172,21 +122,10 @@ flowchart TD
 ### 학습 전후 비교 실습
 
 1. GUI에서 기존 모델로 Step을 눌러 행동 확률과 보상을 확인한다.
-2. `python tools/RL_Simulator/train.py --updates 30 --envs 16 --steps 64 --device cpu --out runs/first`로 30,720 전이를 학습한다.
+2. `python ../training/PathPlanner/train.py --updates 30 --envs 16 --steps 64 --device cpu --out runs/first`로 30,720 전이를 학습한다.
 3. GUI Load NPZ로 `runs/first/initial.npz`와 `latest.npz`를 같은 맵에서 비교한다. Reset은 맵을 유지한다.
 4. `metrics.csv`의 성공률과 평균 보상을 확인한다. 완료된 학습 에피소드 기준이며 독립 평가 점수는 아니다.
 5. 별도 검증 맵에서 평가한 후에만 배포 가중치 변경을 고려한다.
 
 PPO 참고: https://spinningup.openai.com/en/latest/algorithms/ppo.html
 
-## 7. 추가 검증 (2026-12-27)
-
-Linux CPU 환경(PyTorch 2.10.0+cpu)에서 기존 단위 테스트 3개, CLI 샘플, Tkinter 가상 디스플레이에서 GUI 초기화/Step/Run/Stop/Reset, 30회 PPO 업데이트 및 NPZ 로딩을 확인했다. 동일한 랜덤 맵 200개(seed 20261227)에서 결정적 행동으로 비교한 결과:
-
-| 모델 | 학습 규칙 임무 완료 | 배포 규칙 임무 완료 | 격자 경로 안전 |
-|---|---:|---:|---:|
-| 기존 NPZ | 161/200 | 160/200 | 200/200 |
-| 신규 초기 가중치 | 5/200 | 3/200 | 200/200 |
-| 신규 30 업데이트 | 144/200 | 74/200 | 200/200 |
-
-배포 규칙은 조기 목표 진입을 허용하므로 학습 규칙보다 완료율이 낮을 수 있다. 안전은 격자 인접성과 장애물 회피만 뜻하며 실물 안전을 보장하지 않는다. 랜덤 맵 중 임무 불가능 맵이 포함될 수 있어 이 결과는 최적 경로 대비 성능이 아니다. 기존 500맵 100% 기록은 다른 역사적 평가이며 이번 결과로 재현되지 않았다. Windows, CUDA, 실물 통합 및 장시간 수렴은 미검증이다. 이번 추가 검증에서는 알고리즘과 기존 가중치를 수정하지 않았다.

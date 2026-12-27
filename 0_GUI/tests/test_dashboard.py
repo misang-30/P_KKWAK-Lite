@@ -163,3 +163,12 @@ class DashboardTests(unittest.TestCase):
             click(a.root,"카메라 중지")
             self.assertIsNone(a.cap)
             self.assertIsNone(a.robot)
+
+    def test_runtime_gate(self):
+        p = self.a.panel
+        with patch("runtime_panel.subprocess.Popen") as run:
+            p.start("--live")
+            p.start("--shadow")
+            p.start("--check-link")
+            run.assert_not_called()
+        self.assertFalse(p.busy())

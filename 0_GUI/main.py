@@ -166,6 +166,8 @@ class CvGameApp:
             if geometry.get("enabled", False) else "중심보정 OFF"
         )
         self._build_gui()
+        from runtime_panel import RuntimePanel
+        self.panel = RuntimePanel(self)
         self._sync_lock_button()
         self._refresh_matrix()
         self._try_load_default_calibration()
@@ -390,7 +392,7 @@ class CvGameApp:
             view.configure(text=text,fg=color)
         self.telemetry.configure(text="     |     ".join([
             f"입력  {source}", f"{fps:.1f} FPS", "렌즈  "+("ON" if self.calibration else "OFF"),
-            f"맵  {mode} · {state}", f"로봇  {tracked}", f"위치  {pos}", f"방향  {angle}", f"통신  {self.link['mode']} · 미연동"]))
+            f"맵  {mode} · {state}", f"로봇  {tracked}", f"위치  {pos}", f"방향  {angle}", f"통신 설정  {self.link['mode']}"]))
         self._status_timer=self.root.after(200,self._refresh_status)
 
     def _reset_source(self):
@@ -486,7 +488,7 @@ class CvGameApp:
             entries[key]=ttk.Entry(form,textvariable=fields[key],width=18)
             entries[key].grid(row=i,column=1,padx=8)
         switch()
-        note=tk.StringVar(value="설정만 저장합니다. 장치 연결과 명령 전송은 미연동입니다.")
+        note=tk.StringVar(value="저장한 설정은 다음 통신 점검 또는 실물 구동에 적용됩니다.")
         ttk.Label(form,textvariable=note,foreground="#116B58",wraplength=360).grid(row=5,columnspan=2,pady=10)
         def save():
             values=dict(self.link,mode=fields["mode"].get())
@@ -510,7 +512,7 @@ class CvGameApp:
                 note.set(f"설정 확인 · {exc}")
                 return
             self.link=self.config["communication"]=values
-            self.status_var.set(f"{values['mode']} 설정 저장 완료 · 실제 통신은 미연동")
+            self.status_var.set(f"{values['mode']} 설정 저장 완료 · 로봇 제어 탭에서 점검하세요.")
             dialog.destroy()
         ttk.Button(form,text="저장",command=save).grid(row=6,column=0)
         ttk.Button(form,text="취소",command=dialog.destroy).grid(row=6,column=1)
@@ -854,6 +856,8 @@ class CvGameApp:
         if not self.config.get("auto_load_calibration", False):
             return
         path = Path(self.config.get("lens_file") or self.output_dir / "calibration" / "camera_calibration.json")
+        if not self.config.get("lens_file") and not path.is_file():
+            path = PROJECT_DIR / "Calibration/current.json"
         if path.is_file():
             try:
                 self._set_calibration(path)
@@ -1445,6 +1449,7 @@ class CvGameApp:
             messagebox.showerror("파일 저장 실패", str(exc))
 
     def stop_source(self, silent: bool = False) -> None:
+        if getattr(self,"panel",None): self.panel.stop()
         """카메라 자원을 반환하고, 이미 예약한 GUI 반복 호출을 취소한다."""
         if self.after_id is not None:
             self.root.after_cancel(self.after_id)
@@ -1472,6 +1477,10 @@ class CvGameApp:
             self.status_var.set("입력 중지 (현재 행렬은 유지)")
 
     def _on_close(self) -> None:
+        if self.panel.busy():
+            self.panel.closing = True
+            self.panel.stop()
+            return
         self.root.after_cancel(self._status_timer)
         if (
             self._lens_calibration_process is not None
@@ -1503,7 +1512,10 @@ def main() -> None:
     config_file = args.config
     if config_file is None and (PROJECT_DIR / "config.json").is_file():
         config_file = str(PROJECT_DIR / "config.json")
-    config = read_config(config_file)
+    if config_file is None and (PROJECT_DIR / "config.example.json").is_file():
+        config = read_config(str(PROJECT_DIR / "config.example.json"))
+    else:
+        config = read_config(config_file)
     # 명령행 크기를 설정 파일보다 우선한다.
     config.update(
         grid_rows=args.rows,

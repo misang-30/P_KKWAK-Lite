@@ -1,8 +1,7 @@
 import unittest,json
-from pathlib import Path
 import numpy as np
-from main import run,ROOT
-from core.camera_observer import CameraHistory,PosePacket,relative_pose,world_pose,load_observer
+from main import PAIR,run,ROOT
+from kkwak_observer.camera_observer import CameraHistory,PosePacket,relative_pose,world_pose,load_observer
 class Tests(unittest.TestCase):
  def test_inference(self):
   r=list(run(json.loads((ROOT/'tests/sample.json').read_text())))
@@ -12,4 +11,4 @@ class Tests(unittest.TestCase):
  def test_geometry(self):
   a=np.array([.2,.3,.5]);p=np.array([.4,.1,.8]);np.testing.assert_allclose(world_pose(relative_pose(p,a),a),p,atol=1e-6)
  def test_actor_mismatch(self):
-  self.assertRaises(ValueError,load_observer,ROOT/'models/observer.pt',ROOT/'models/pair.json')
+  self.assertRaises(ValueError,load_observer,PAIR/'observer.pt',PAIR/'pair.json')

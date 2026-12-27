@@ -1,9 +1,0 @@
-test_actor_mismatch (test_observer.Tests.test_actor_mismatch) ... ok
-test_geometry (test_observer.Tests.test_geometry) ... ok
-test_history (test_observer.Tests.test_history) ... ok
-test_inference (test_observer.Tests.test_inference) ... ok
-
-----------------------------------------------------------------------
-Ran 4 tests in 0.044s
-
-OK

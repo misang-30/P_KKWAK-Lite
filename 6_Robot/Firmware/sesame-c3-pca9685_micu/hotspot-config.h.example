@@ -1,0 +1,9 @@
+#pragma once
+#define HOTSPOT_MAX_SSIDS 8
+#define HOTSPOT_DEFAULT_SSIDS ""
+#define HOTSPOT_DEFAULT_PASS ""
+#define HOTSPOT_DEFAULT_PREFERRED ""
+#define HOTSPOT_TX_POWER WIFI_POWER_8_5dBm
+#define HOTSPOT_STATIC_FALLBACK 0 // DHCP default; enable only for verified Windows subnet
+#define HOTSPOT_STATIC_NET 192, 168, 137
+#define HOTSPOT_DHCP_WAIT_MS 8000

@@ -8,8 +8,8 @@ Windows에서 0_GUI와 1_Vision을 같은 상위 폴더에 둔다. 프로그램�
 
 ```bash
 conda activate kkwak
-python -m pip install -r 1_Vision/requirements.txt
-python 0_GUI/main.py
+python -m pip install -r requirements.txt
+python main.py
 ```
 
 현재 터미널이 1_Vision 안이면 `python ../0_GUI/main.py`를 사용한다. `--demo` 옵션은 합성 장면과 잠긴 시험 맵을 표시한다.
@@ -45,7 +45,7 @@ python 0_GUI/main.py
 | USB | COM 포트(예: COM7, 미지정 가능), 전송 속도 115200 |
 | Wi-Fi | 로봇 IPv4 주소(기본 192.168.4.1, 환경에 맞춰 변경), UDP 포트 42120 |
 
-`communication` 항목에 mode, port, baud, host, udp를 저장한다. 현재 5_Communication의 전송 구현이 없어 장치 개방, 접속 확인, 모터 명령 송신은 하지 않는다. 하단 미연동 표시는 정상이다.
+`communication` 항목에 mode, port, baud, host, udp를 저장한다. 로봇 제어 탭에서 점검, Shadow, 실물 제어 및 정지를 선택한다. 전체 설치 방법은 [루트 README](../README.md)를 참조한다.
 
 ## 개발자 탭
 
