@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .led_rl.policy_unlocked import PolicyV6, plan_route
+from .led_rl.policy import PolicyV6, plan_route
 
 CELL_M = 0.14
 STARTS = {"exam": (4, 2), "expert": (0, 1)}

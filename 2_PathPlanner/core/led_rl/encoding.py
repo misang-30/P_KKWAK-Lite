@@ -18,7 +18,7 @@ def encode_observation(
     previous_action: int = -1,
     stagnant_ratio: float = 0.0,
 ) -> np.ndarray:
-    """105 legacy features + 25 phase visits + last action (5) + stagnation."""
+    """105 legacy features + 25 phase visit counts + last action (5) + stagnation."""
     size = grid.shape[0]
     if grid.shape != (5, 5):
         raise ValueError(f"expected a 5x5 grid, got {grid.shape}")
@@ -31,24 +31,12 @@ def encode_observation(
     channels.append((grid == Cell.BLUE).astype(np.float32).reshape(-1))
     direction_one_hot = np.zeros(4, dtype=np.float32)
     direction_one_hot[int(direction) % 4] = 1.0
-    visits = (
-        np.zeros((5, 5), dtype=np.float32)
-        if phase_visits is None
-        else np.asarray(phase_visits, dtype=np.float32)
-    )
-    last_action = np.zeros(5, dtype=np.float32)
-    if previous_action >= 0:
-        last_action[int(previous_action)] = 1.0
-    obs = np.concatenate(
-        [
-            *channels,
-            direction_one_hot,
-            np.array([remaining_ratio], dtype=np.float32),
-            np.clip(visits.reshape(25), 0, HISTORY_CAP) / HISTORY_CAP,
-            last_action,
-            np.array([np.clip(stagnant_ratio, 0, 1)], dtype=np.float32),
-        ]
-    )
+    visits=np.zeros((5,5),dtype=np.float32) if phase_visits is None else np.asarray(phase_visits,dtype=np.float32)
+    last=np.zeros(5,dtype=np.float32)
+    if previous_action>=0:last[int(previous_action)]=1.0
+    obs = np.concatenate([*channels,direction_one_hot,np.array([remaining_ratio],dtype=np.float32),
+                          np.clip(visits.reshape(25),0,HISTORY_CAP)/HISTORY_CAP,
+                          last,np.array([np.clip(stagnant_ratio,0,1)],dtype=np.float32)])
     if obs.shape != (OBSERVATION_SIZE,):
         raise AssertionError(obs.shape)
     return obs

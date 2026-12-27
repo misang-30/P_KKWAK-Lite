@@ -2,7 +2,7 @@
 from pathlib import Path
 import json
 import numpy as np
-from core.led_rl.policy_unlocked import PolicyV6, plan_route, route_is_safe
+from core.led_rl.policy import PolicyV6, plan_route, route_is_safe
 from core.led_rl.constants import Cell, Action
 
 ROOT = Path(__file__).resolve().parent

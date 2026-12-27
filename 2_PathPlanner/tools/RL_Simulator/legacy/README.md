@@ -170,3 +170,7 @@ Warm start는 기존 정책을 이전하고 새 가치망 및 optimizer로 학�
 ## 10. 검증 상태
 
 이번 보관본에서 상위 PathPlanner 단위 테스트 3개는 통과했다. 시뮬레이터 평가 CLI는 누락 모듈로 실행되지 않았다. GPU 학습, GUI, 체크포인트 재개, NPZ 변환 및 실물 로봇은 이번에 검증하지 않았다. 기존 `docs/IMPLEMENTATION_STATUS.md`의 테스트 결과는 과거 원본의 기록이다.
+
+## 실행 가능한 교육용 복구판
+
+[recovered/README.md](recovered/README.md)를 참고한다. 기존 누락 파일을 대체하는 별도 구현이며 기존 기록은 보존한다.

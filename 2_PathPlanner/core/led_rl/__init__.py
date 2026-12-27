@@ -1,6 +1,5 @@
-"""5x5 LED map reinforcement-learning simulator."""
-
+"""Shared V6 environment and deployment policy."""
 from .constants import Action, Cell
-from .env import LEDGridEnv, RewardConfig
+from .environment import LEDGridEnv, RewardConfig
 
 __all__ = ["Action", "Cell", "LEDGridEnv", "RewardConfig"]
