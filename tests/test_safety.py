@@ -9,6 +9,42 @@ from kkwak_comm.core.recovery import RecoverableFault
 
 
 class Guards(unittest.TestCase):
+    def test_first_red_frame_ends_game_without_recovery(self):
+        from runtime.faults import RedCellGameOver
+        f = Fixture()
+        f.grid[4][2] = 2
+        get_camera(f, (.14, .14), .18)
+        f.grid[4][2] = 1
+        with self.assertRaises(RedCellGameOver) as event:
+            get_camera(f, (.14, .14), .18)
+        self.assertEqual(event.exception.cell, (4, 2))
+        self.assertNotIsInstance(event.exception, RecoverableFault)
+
+    def test_stalled_usb_requires_halt_and_approval(self):
+        import numpy as np
+        from unittest.mock import Mock
+        from runtime.faults import WaypointTimeout
+        from runtime.planner import RouteTracker, PolicyV6
+        from runtime.settings import PLANNER
+        from kkwak_comm.usb import usb_recovery
+        grid = np.full((5,5), 2)
+        grid[2,3] = 3
+        pose = np.zeros(3)
+        tracker = RouteTracker(PolicyV6.load(PLANNER), grid, pose, (.14,.14))
+        tracker.advance(pose, pose, grid, 0.)
+        with self.assertRaises(WaypointTimeout) as fault:
+            tracker.advance(pose, pose, grid, 10.)
+        dev = Mock(halt_confirmed=True)
+        dev.halt.return_value = 'OBS1 HALTED 1'
+        approve = Mock(return_value='STOP')
+        with patch.object(usb_recovery, 'wait_for_camera', return_value=True):
+            self.assertFalse(usb_recovery.resume_stopped_usb(
+                Mock(), dev, None, grid, 20., fault.exception, Mock(), Mock(),
+                lambda: 11., gates=None, approve=approve))
+        dev.halt.assert_called_once()
+        self.assertIn(fault.exception.detail, approve.call_args.args[0])
+        dev.arm.assert_not_called()
+
     def test_camera(self):
         f = Fixture()
         for changes in [

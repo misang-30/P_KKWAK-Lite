@@ -48,10 +48,8 @@ def show(root, folder):
     from PIL import ImageTk
     root.title("KKWAK Studio · Vision Monitor")
     icons = Path(__file__).resolve().parent / "assets"
-    if root.tk.call("tk","windowingsystem")=="win32":
-        root.iconbitmap(default=str(icons / "microduck.ico"))
-    else:
-        root.iconphoto(True,tk.PhotoImage(file=str(icons / "microduck.png")))
+    with Image.open(icons / "visor-duck.png") as logo:
+        root.iconphoto(True, ImageTk.PhotoImage(logo.resize((64, 64), Image.Resampling.LANCZOS)))
     root.geometry("1100x700")
     root.minsize(820, 560)
     c = tk.Canvas(root, bg=PAPER, highlightthickness=0)

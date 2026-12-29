@@ -43,6 +43,28 @@ def runtime_python(mode, usb=False):
     raise RuntimeError(f"{packages} 필요 · kkwak_lite 환경에서 GUI를 실행하세요.")
 
 
+class MotionApproval(simpledialog.Dialog):
+    def __init__(self, parent, title, detail, action):
+        self.detail = detail
+        self.action = action
+        super().__init__(parent, title)
+
+    def body(self, master):
+        ttk.Label(master, text=self.detail, justify="left", wraplength=470,
+                  padding=14).pack()
+
+    def buttonbox(self):
+        buttons = ttk.Frame(self, padding=(14, 0, 14, 14))
+        buttons.pack(fill="x")
+        ttk.Button(buttons, text=self.action, command=self.ok).pack(side="right")
+        self.initial_focus = ttk.Button(buttons, text="취소", command=self.cancel)
+        self.initial_focus.pack(side="right", padx=8)
+        self.bind("<Escape>", self.cancel)
+
+    def apply(self):
+        self.result = True
+
+
 class RuntimePanel:
     def __init__(self, app):
         self.app = app
@@ -231,6 +253,14 @@ class RuntimePanel:
             except (OSError, ValueError):
                 pass
 
+    def red_game_over(self, row, col):
+        if not self.child or self.stopping or self.mode == "--check-link":
+            return
+        reason = f"게임 종료 · 빨간 칸 진입 ({row+1}행 {col+1}열)"
+        if not self.fault:
+            self.fault = reason
+        self.stop(reason)
+
     def stop(self, reason=""):
         self.manual_ready = False
         self.direction = None
@@ -251,6 +281,9 @@ class RuntimePanel:
             title = "실물 동작 승인"
             if prompt.startswith("Type MOVE to resume"):
                 detail = "USB 주행 재개 · 로봇 자세와 케이블, 주변을 확인하세요."
+                if " | " in prompt:
+                    detail = (prompt.split(" | ", 1)[1] + "\n모터 출력을 정지했습니다. 케이블 걸림과 바닥 미끄러짐을 확인하세요.\n"
+                              "재개하면 기립 후 현재 위치에서 경로를 다시 계산합니다.")
             elif self.mode == "gait":
                 import textwrap
                 detail = ("Auto · 방향키 (시험 모드, 최대 180초)\n"
@@ -266,12 +299,12 @@ class RuntimePanel:
         else:
             self.stop()
             return
-        reply = simpledialog.askstring(
-            title, detail + "\n전원 차단 수단과 주변을 확인하세요.\n"
-            f"승인하려면 {token}를 입력하세요. 취소하면 종료합니다.",
-            parent=self.app.root,
+        resume = token == "RESUME" or prompt.startswith("Type MOVE to resume")
+        dialog = MotionApproval(
+            self.app.root, title, detail + "\n전원 차단 수단과 주변을 확인하세요.",
+            "재개" if resume else "시작",
         )
-        if reply == token and not self.stopping:
+        if dialog.result is True and not self.stopping:
             self.send(token)
         else:
             self.stop()
@@ -288,7 +321,8 @@ class RuntimePanel:
                 for btn in self.buttons:
                     btn.state(["!disabled"])
                 status = "종료" if line == 0 else f"종료 코드 {line}"
-                self.info.set((status + " · " + (self.fault or self.last))[:110])
+                result = self.fault or self.last
+                self.info.set(result if result.startswith("게임 종료") else (status + " · " + result)[:110])
                 if self.fault and "unconfirmed" in self.fault.lower():
                     messagebox.showerror(
                         "정지 확인 필요", self.fault, parent=self.app.root

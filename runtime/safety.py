@@ -17,6 +17,7 @@ from .planner import (
 )
 
 from .faults import (
+    RedCellGameOver,
     CameraGeometryUnavailable,
     ArmViewRetry,
     CameraBoundaryViolation,
@@ -164,6 +165,11 @@ def get_camera(path, pitch, max_age):
         or not np.isfinite([packet.x_m, packet.y_m, packet.yaw_rad]).all()
     ):
         raise ValueError("Invalid robot marker coordinates.")
+    # Only the measured centre on the locked board can end a game.
+    # Fail before prediction, rearming, or issuing another servo target.
+    x, y = float(robot["x_cells"]), float(robot["y_cells"])
+    if 0 <= x < 5 and 0 <= y < 5 and grid[int(y), int(x)] == 1:
+        raise RedCellGameOver(int(y), int(x))
     return (
         packet,
         grid,

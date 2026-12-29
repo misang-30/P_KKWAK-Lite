@@ -22,6 +22,7 @@ from kkwak_comm.core.link_preflight import probe_recovery_link
 from kkwak_comm.wifi.real_robot import KkwakControllerClient, KkwakConnectionError
 
 from .system import ROOT
+from .faults import RedCellGameOver
 from kkwak_paths import CONFIG
 from .settings import ACTOR, OBSERVER, PLANNER, STATE, PC_REVISION
 
@@ -442,6 +443,9 @@ def main(argv=None):
         else:
             print("SHADOW mode. No servo commands will be transmitted.", flush=True)
             drive(args)
+    except RedCellGameOver as exc:
+        print(str(exc), flush=True)
+        startup("red_game_over")
     except operator_input.StopRequested:
         print("Stop requested. Session exited.", flush=True)
     except (Exception, KeyboardInterrupt) as exc:

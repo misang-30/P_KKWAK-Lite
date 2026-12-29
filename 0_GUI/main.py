@@ -86,12 +86,11 @@ class CvGameApp:
         self._selection_points = []
         self._selection_overlay = None
         self.root.title("KKWAK Studio")
-        self.duck = tk.PhotoImage(file=str(GUI / "assets/microduck.png"))
-        if sys.platform == "win32":
-            self.root.iconbitmap(default=str(GUI / "assets/microduck.ico"))
-            self.root.iconbitmap(str(GUI / "assets/microduck.ico"))
-        else:
-            self.root.iconphoto(True,self.duck)
+        with Image.open(GUI / "assets/visor-duck.png") as logo:
+            self.duck = ImageTk.PhotoImage(logo.resize((40, 40), Image.Resampling.LANCZOS))
+            self.root.iconphoto(True, self.duck, *(
+                ImageTk.PhotoImage(logo.resize((size, size), Image.Resampling.LANCZOS))
+                for size in (16, 32, 64, 128)))
         self.root.geometry(f"{min(1440, root.winfo_screenwidth()-36)}x{min(875,root.winfo_screenheight()-95)}")
         self.root.minsize(1024, 620)
 
@@ -1165,6 +1164,12 @@ class CvGameApp:
             self._reset_blue_collection()
             self.status_var.set("맵 또는 좌표계가 변경되었습니다. 확인 후 맵 읽기를 누르세요.")
             self._sync_lock_button()
+        if (live and self.reader.locked and isinstance(getattr(self, "_capture_source", None), int)
+                and self.board.status in ("fresh", "manual", "cached_verified")
+                and self.robot and self.robot.get("detected") and self.robot.get("inside_board")):
+            cell = int(self.robot["row"]), int(self.robot["col"])
+            if terrain_cell_is_valid(self.reader.terrain, cell) and self.reader.terrain[cell[0]][cell[1]] == RED_OBSTACLE:
+                self.panel.red_game_over(*cell)
         self._update_blue_collection()
         if self.config.get("observer_export") and capture_s is not None:
             observer_frame = {

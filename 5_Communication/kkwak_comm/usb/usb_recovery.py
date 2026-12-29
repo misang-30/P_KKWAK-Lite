@@ -52,7 +52,10 @@ def resume_stopped_usb(args, device, planner, grid, end, reason, record, get_cam
             record(dict(kind='usb_camera_auto_resume', control_s=clock()))
         else:
             print('Camera recovered. Robot remains stopped.', flush=True)
-            decision = approve('Type MOVE to resume or STOP to end: ').strip().upper()
+            question = 'Type MOVE to resume or STOP to end: '
+            if getattr(reason, 'detail', None):
+                question += ' | ' + reason.detail
+            decision = approve(question).strip().upper()
             if decision == 'STOP':
                 return False
             if decision != 'MOVE':

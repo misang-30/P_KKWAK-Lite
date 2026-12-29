@@ -24,7 +24,7 @@ from kkwak_comm.wifi.real_robot import KkwakControllerClient, KkwakConnectionErr
 from .stand_preparation import request_stand, StandCommandUnconfirmed
 
 from .planner import RouteTracker,verified_blue_cells
-from .faults import LinkTimingFault, WaypointStall, CameraHoldExpired, ObserverEstimateUnavailable, CameraGeometryUnavailable, ArmViewRetry, CameraBoundaryViolation, CameraTrackingGap
+from .faults import LinkTimingFault, WaypointStall, WaypointTimeout, CameraHoldExpired, ObserverEstimateUnavailable, CameraGeometryUnavailable, ArmViewRetry, CameraBoundaryViolation, CameraTrackingGap
 from .settings import PC_REVISION,TRACKING_GAP_S,LAST_ACK_HOLD_S,WIFI_CAMERA_STARTUP_S,MIN_SET_BUDGET_S,MIN_INFERENCE_BUDGET_S,MAX_INFERENCE_RESERVE_S,SEND_GUARD_S
 from .deadlines import send_deadline,ack_budget,tracking_hold_deadline,can_defer
 from .safety import get_camera,verify_stand_window,verify_arm_view,PoseJumpGuard,cell_at
@@ -543,7 +543,8 @@ def drive(args, device=None, *, models=None):
                             locked_grid=grid.copy()
                             collected.update(verified_blue_cells(grid,row_camera["state"].get("collected_blue_cells",[])))
                         try:
-                            tracker=RouteTracker(planner,grid,raw,pitch,list(collected) if (auto_recover or usb_direct) else row_camera["state"].get("collected_blue_cells",[]))
+                            tracker=RouteTracker(planner,grid,raw,pitch,list(collected) if (auto_recover or usb_direct) else row_camera["state"].get("collected_blue_cells",[]),
+                                                 failed_step if usb_direct else None)
                         except ValueError as exc:
                             record({"kind":"route_invalid","control_s":now,"reason":str(exc),"cell":list(navigation_cell(raw,pitch)),"raw_pose":raw.tolist(),"grid":grid.tolist(),"camera":row_camera})
                             raise
@@ -948,8 +949,10 @@ def drive(args, device=None, *, models=None):
                     if precise_clock()>regular_due:
                         regular_due=precise_clock()
                 except (RecoverableFault,WifiNoResponse,USBTimeout,CameraTrackingGap,PermissionError,FileNotFoundError,json.JSONDecodeError) as exc:
-                    if usb_direct and locked_grid is not None and isinstance(exc,(CameraHoldExpired,CameraGeometryUnavailable,ArmViewRetry,LinkTimingFault,USBTimeout,CameraTrackingGap,PermissionError,FileNotFoundError,json.JSONDecodeError)):
+                    stalled_usb = isinstance(exc, WaypointTimeout) and armed and args.seconds == 0
+                    if usb_direct and locked_grid is not None and (stalled_usb or isinstance(exc,(CameraHoldExpired,CameraGeometryUnavailable,ArmViewRetry,LinkTimingFault,USBTimeout,CameraTrackingGap,PermissionError,FileNotFoundError,json.JSONDecodeError))):
                         from kkwak_comm.usb.usb_recovery import resume_stopped_usb
+                        failed_step = exc.target if stalled_usb else None
                         armed=False
                         recoveries+=1
                         if not resume_stopped_usb(args,device,planner,locked_grid,min(session_end,wall_end),exc,record,get_camera,lambda:control_now(time),

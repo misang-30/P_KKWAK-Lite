@@ -3,7 +3,7 @@ import numpy as np
 from .led_rl.policy import plan_route, route_is_safe
 from .route_monitor import passage, avoid_stalled_step
 from .spatial_guard import edge_cell_safe, outside, safe_replan
-from runtime.faults import WaypointStall
+from runtime.faults import WaypointStall, WaypointTimeout
 
 WAYPOINT_STALL_S = 10.0
 WAYPOINT_MAX_S = 25.0
@@ -203,7 +203,6 @@ class RouteTracker:
             )
             self.warned = True
         if stalled >= WAYPOINT_STALL_S or now - self.waypoint_started >= WAYPOINT_MAX_S:
-            raise WaypointStall(
-                f"Waypoint stalled: target={self.cells[self.index]}, measured_distance={distance:.3f}m, estimate_distance={estimate_distance:.3f}m, no_progress={stalled:.1f}s. Check traction, pose and cell pitch."
-            )
+            raise WaypointTimeout(self.cells[self.index], distance, estimate_distance,
+                                  stalled, now - self.waypoint_started)
         return True
