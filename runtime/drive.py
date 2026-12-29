@@ -142,7 +142,10 @@ def main(argv=None):
     from . import operator_input
 
     p.add_argument("--managed", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--manual", action="store_true", help="Managed Wi-Fi directional control")
     args = p.parse_args(argv)
+    if args.manual and not (args.live and args.managed and args.host):
+        p.error("Manual requires GUI live mode and a Wi-Fi host")
     if args.managed:
         operator_input.listen()
     if args.gui_link:
@@ -266,6 +269,19 @@ def main(argv=None):
         if args.live:
             startup("live_lock")
             with live_lock():
+                if args.manual:
+                    from .manual import run_manual
+
+                    startup("manual_preflight")
+                    client = KkwakControllerClient(
+                        "http://" + args.host, direct=True,
+                        expected_id=args.robot_id, timeout_seconds=0.35,
+                    )
+                    with connect(args.host) as connection:
+                        device = Wifi(connection, read_key())
+                        _, status = probe_recovery_link(device, client, args.robot_id)
+                        run_manual(client, status, approve)
+                    return
                 startup("loading_models")
                 print("Checking Actor, Observer and planner before MOVE...", flush=True)
                 models = load_control_models(args)

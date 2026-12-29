@@ -6,6 +6,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 
@@ -19,9 +20,28 @@ class RuntimePanel:
         self.closing = False
         self.events = queue.Queue()
         frame = ttk.Frame(app.tabs, padding=6)
+        self.frame = frame
+        self.direction = None
+        self.manual_ready = False
+        frame.bind("<KeyPress>", self.key_down)
+        frame.bind("<KeyRelease>", self.key_up)
+        frame.bind("<FocusOut>", self.leave_manual)
+        frame.bind("<Unmap>", self.leave_manual)
         app.tabs.add(frame, text="로봇 제어")
         bar = ttk.Frame(frame)
         bar.pack(fill="x")
+        self.mouse = False
+        self.pad = ttk.Frame(frame)
+        for key, label, row, col in [
+            ("Up", "↑ 전진", 0, 1), ("Down", "↓ 후진", 1, 1),
+            ("Left", "← 좌회전", 1, 0), ("Right", "우회전 →", 1, 2),
+        ]:
+            button = ttk.Label(self.pad, text=label, width=11, anchor="center",
+                               padding=5, relief="raised", cursor="hand2")
+            button.grid(row=row, column=col, padx=2, pady=1)
+            button.bind("<ButtonPress-1>", lambda e, k=key: self.press_pad(k))
+            button.bind("<ButtonRelease-1>", self.release_pad)
+            button.bind("<Leave>", self.release_pad)
         self.ident = tk.StringVar()
         self.info = tk.StringVar(
             value="대기 중 · 대시보드에서 카메라를 연결하고 맵을 잠그세요."
@@ -32,7 +52,9 @@ class RuntimePanel:
         for title, mode in [
             ("통신 점검", "--check-link"),
             ("Shadow 20초", "--shadow"),
-            ("실물 구동 5초", "--live"),
+            ("Auto · 목표까지", "auto"),
+            ("Manual · 방향키", "manual"),
+            ("5초 시험", "--live"),
         ]:
             btn = ttk.Button(bar, text=title, command=lambda m=mode: self.start(m))
             btn.pack(side="left", padx=3)
@@ -43,11 +65,49 @@ class RuntimePanel:
     def busy(self):
         return self.child is not None
 
+    def press_pad(self, key):
+        if self.manual_ready and self.direction is None:
+            self.mouse = True
+            self.direction = key
+            self.send_direction()
+
+    def release_pad(self, event=None):
+        if self.manual_ready and self.mouse:
+            self.direction = None
+            self.mouse = False
+            self.send_direction()
+
+    def leave_manual(self, event=None):
+        if self.manual_ready:
+            self.stop()
+
+    def key_down(self, event):
+        if not self.manual_ready:
+            return
+        if event.keysym in ("Escape", "space"):
+            self.stop()
+        elif self.direction is None and event.keysym in ("Up", "Down", "Left", "Right"):
+            self.direction = event.keysym
+            self.send_direction()
+        return "break"
+
+    def key_up(self, event):
+        if self.manual_ready and not self.mouse and event.keysym == self.direction:
+            self.direction = None
+            self.send_direction()
+        return "break"
+
+    def send_direction(self):
+        self.send(f"KEY {self.direction or 'Idle'} {time.monotonic()}")
+
     def start(self, mode):
         if self.busy():
             return
         a = self.app
-        if mode != "--check-link":
+        if mode == "manual" and a.link["mode"] != "Wi-Fi":
+            self.info.set("Manual 방향키 제어는 Wi-Fi에서 사용할 수 있습니다.")
+            return
+        if mode not in ("--check-link", "manual"):
             if (
                 not isinstance(getattr(a, "_capture_source", None), int)
                 or not a.reader.locked
@@ -55,7 +115,8 @@ class RuntimePanel:
                 self.info.set("실제 카메라를 연결하고 맵을 잠그세요.")
                 return
             a.config["observer_export"] = True
-        cmd = [sys.executable, "-u", str(ROOT / "main.py"), mode, "--managed"]
+        flag = "--live" if mode in ("auto", "manual") else mode
+        cmd = [sys.executable, "-u", str(ROOT / "main.py"), flag, "--managed"]
         if mode != "--shadow":
             link = a.link
             ident = self.ident.get().strip().upper()
@@ -73,7 +134,14 @@ class RuntimePanel:
                     return
                 cmd += ["--host", link["host"]]
             cmd += ["--robot-id", ident]
-        if mode == "--live":
+        if mode == "manual":
+            cmd += ["--manual"]
+        elif mode == "auto":
+            cmd += ["--seconds", "0"]
+            if link["mode"] == "Wi-Fi":
+                # Recover the link, but never authorize unattended rearming.
+                cmd.append("--auto-recover")
+        elif mode == "--live":
             cmd += ["--seconds", "5"]
         try:
             self.child = subprocess.Popen(
@@ -114,6 +182,8 @@ class RuntimePanel:
                 pass
 
     def stop(self):
+        self.manual_ready = False
+        self.direction = None
         if self.child and not self.stopping:
             self.stopping = True
             self.send("STOP")
@@ -121,10 +191,43 @@ class RuntimePanel:
                 "정지 요청 중 · 응답이 없으면 물리적으로 서보 전원을 차단하세요."
             )
 
+    def request_approval(self, prompt):
+        if prompt.startswith("Type RESUME "):
+            token = "RESUME"
+            title = "Wi-Fi Auto 주행 재개"
+            detail = ("로봇 정지와 통신, 카메라 위치를 확인했습니다.\n"
+                      "로봇 자세와 주변을 확인하세요. 승인 후 재검사하고 경로를 다시 계산합니다.")
+        elif "Type MOVE" in prompt:
+            token = "MOVE"
+            title = "실물 동작 승인"
+            if prompt.startswith("Type MOVE to resume"):
+                detail = "USB 주행 재개 · 로봇 자세와 케이블, 주변을 확인하세요."
+            elif self.mode == "manual":
+                detail = ("Manual · Wi-Fi 방향키 조작 (장애물 자동 회피 없음)\n"
+                          "방향을 누르면 이동하고 놓으면 서보 출력이 꺼집니다.")
+            else:
+                mode = "Auto · 시간 제한 없이 목표까지 주행" if self.mode == "auto" else "5초 시험"
+                detail = mode + "\n자동 기립과 서보 구동이 시작됩니다."
+        else:
+            self.stop()
+            return
+        reply = simpledialog.askstring(
+            title, detail + "\n전원 차단 수단과 주변을 확인하세요.\n"
+            f"승인하려면 {token}를 입력하세요. 취소하면 종료합니다.",
+            parent=self.app.root,
+        )
+        if reply == token and not self.stopping:
+            self.send(token)
+        else:
+            self.stop()
+
     def poll(self):
         while not self.events.empty():
             line = self.events.get_nowait()
             if isinstance(line, int):
+                self.manual_ready = False
+                self.direction = None
+                self.pad.pack_forget()
                 self.child.stdin.close()
                 self.child = None
                 for btn in self.buttons:
@@ -138,15 +241,26 @@ class RuntimePanel:
                 if self.closing:
                     self.app._on_close()
                 return
-            if line.startswith("APPROVAL ") and not self.stopping:
-                reply = simpledialog.askstring(
-                    "실물 동작 승인",
-                    "자동 기립과 서보 구동이 시작됩니다. 전원 차단 수단과 주변을 확인하세요.\n"
-                    "승인하려면 MOVE를 입력하세요. 취소하면 중단합니다.",
-                    parent=self.app.root,
-                )
-                self.send("MOVE" if reply == "MOVE" else "STOP")
+            if line == "MANUAL_READY" and not self.stopping:
+                if self.app.tabs.select() != str(self.frame):
+                    self.stop()
+                    continue
+                self.mouse = False
+                self.pad.pack(pady=2)
+                self.frame.focus_set()
+                self.manual_ready = True
+                self.info.set("Manual · ↑ 전진  ↓ 후진  ← 좌회전  → 우회전  |  놓으면 정지  |  Space / Esc 종료")
                 continue
+            if line.startswith("APPROVAL "):
+                if not self.stopping:
+                    self.request_approval(line.removeprefix("APPROVAL "))
+                continue
+            if line.startswith("RECOVERY "):
+                line = "Auto · 통신 및 정지 상태 확인 중 · " + line.split(": ", 1)[-1]
+            elif line.startswith("Waiting for link:"):
+                line = "Auto · 로봇 응답 대기 중 · Wi-Fi 연결을 확인하세요."
+            elif line.startswith("Link and camera verified."):
+                line = "Auto · 통신 및 카메라 확인 완료 · 현재 위치에서 경로 재계획 중"
             if "unconfirmed" in line.lower():
                 self.fault = line
             elif line.startswith("Session ended") and not self.fault:
@@ -155,4 +269,15 @@ class RuntimePanel:
                 self.last = line
                 if not self.stopping:
                     self.info.set(line[:110])
+        if self.manual_ready:
+            if self.app.root.focus_get() != self.frame:
+                self.stop()
+            else:
+                if self.direction and os.name == "nt":
+                    import ctypes
+                    vk = {"Left": 37, "Up": 38, "Right": 39, "Down": 40}
+                    if not ctypes.windll.user32.GetAsyncKeyState(1 if self.mouse else vk[self.direction]) & 0x8000:
+                        self.direction = None
+                        self.mouse = False
+                self.send_direction()
         self.app.root.after(60, self.poll)
