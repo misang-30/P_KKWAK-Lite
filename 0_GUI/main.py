@@ -1386,6 +1386,14 @@ class CvGameApp:
         if self.reader.locked or self._input_kind in ("중지","재연결 중") or not self._map_ready():
             self.status_var.set("맵 경계와 모든 칸의 색상이 확인되어야 저장할 수 있습니다.")
             return False
+        if self.reader.rows == self.reader.cols == 5:
+            goals = [f"({r+1},{c+1})" for r, row in enumerate(self.reader.terrain)
+                     for c, value in enumerate(row) if value == GREEN_GOAL]
+            if len(goals) != 1:
+                self.status_var.set(
+                    f"초록 목표 {len(goals)}칸 · 로봇을 치우고 목표가 1칸일 때 다시 읽으세요. "
+                    + " ".join(goals[:4]))
+                return False
         try:
             self._saved_map = save_map_snapshot(self.output_dir,self.reader,self.map_mode.get())
         except OSError as exc:

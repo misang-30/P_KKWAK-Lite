@@ -76,7 +76,7 @@ def prepare_stand(args,device,planner,*,gates,expected_grid=None):
             pkt,grid,_=get_camera(args.state,pitch,args.max_age)
             break
         except (OSError,ValueError) as exc:
-            if control_now(time)>=until: raise ValueError('USB Stand camera not ready') from exc
+            if control_now(time)>=until: raise ValueError(f'USB 기립 전 확인 실패 · {exc}') from exc
             time.sleep(.02)
     if expected_grid is not None and not np.array_equal(grid,expected_grid):
         raise ValueError("Locked map changed before USB Stand.")

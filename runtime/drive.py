@@ -8,8 +8,6 @@ import time
 from contextlib import contextmanager
 from kkwak_comm.core.control_clock import control_now
 
-import torch
-
 from kkwak_comm.usb.transport import USB
 from kkwak_comm.core.command_contract import (
     DEFAULT_STEP,
@@ -26,9 +24,6 @@ from kkwak_comm.wifi.real_robot import KkwakControllerClient, KkwakConnectionErr
 from .system import ROOT
 from kkwak_paths import CONFIG
 from .settings import ACTOR, OBSERVER, PLANNER, STATE, PC_REVISION
-from .safety import preview_start
-from . import usb_gates
-from .control_loop import drive, load_control_models, try_relocate
 
 
 @contextmanager
@@ -143,7 +138,11 @@ def main(argv=None):
 
     p.add_argument("--managed", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--manual", action="store_true", help="Managed Wi-Fi directional control")
+    p.add_argument("--gait-auto", action="store_true", help="Camera-guided Wi-Fi gait control")
     args = p.parse_args(argv)
+    if args.gait_auto and (args.manual or not (args.live and args.managed and args.host)
+                           or args.auto_recover or args.goal_dance):
+        p.error("Gait Auto requires managed Wi-Fi live mode without recovery or dance")
     if args.manual and not (args.live and args.managed and args.host):
         p.error("Manual requires GUI live mode and a Wi-Fi host")
     if args.managed:
@@ -171,7 +170,11 @@ def main(argv=None):
         args.robot_id = args.robot_id.upper()
     if args.live and args.state.resolve() != STATE.resolve():
         p.error("Live mode uses the Lite camera output only")
-    if not args.check_link:
+    if not (args.check_link or args.manual or args.gait_auto):
+        import torch
+        from .safety import preview_start
+        from . import usb_gates
+        from .control_loop import drive, load_control_models, try_relocate
         from .model_pair import verify_pair
 
         if args.actor.parent.resolve() != args.observer.parent.resolve():
@@ -187,8 +190,12 @@ def main(argv=None):
                 with open_usb(args.port) as stream:
                     dev = USB(stream)
                     preflight(dev, args.robot_id, require_idle=True)
-                    benchmark(dev)
+                    result = benchmark(dev)
+                    print(f"USB 점검 성공 · {args.port} · ID {args.robot_id} · "
+                          f"{result['received']}/{result['samples']} 응답 · p95 {result['p95_ms']:.1f} ms")
             except (OSError, ValueError, ImportError) as exc:
+                if isinstance(exc, OSError) and "write timeout" in str(exc).lower():
+                    p.exit(2, f"USB {args.port} 쓰기 시간 초과 · Arduino USB CDC On Boot = Enabled 확인 후 재업로드하세요.\n")
                 p.exit(2, f"USB check: {exc}\n")
             return
         if not args.host:
@@ -264,15 +271,16 @@ def main(argv=None):
         return True
 
     try:
-        torch.set_num_threads(1)
+        if not (args.manual or args.gait_auto):
+            torch.set_num_threads(1)
         print("PC control revision:", PC_REVISION, flush=True)
         if args.live:
             startup("live_lock")
             with live_lock():
-                if args.manual:
+                if args.manual or args.gait_auto:
                     from .manual import run_manual
 
-                    startup("manual_preflight")
+                    startup("gait_preflight" if args.gait_auto else "manual_preflight")
                     client = KkwakControllerClient(
                         "http://" + args.host, direct=True,
                         expected_id=args.robot_id, timeout_seconds=0.35,
@@ -280,7 +288,11 @@ def main(argv=None):
                     with connect(args.host) as connection:
                         device = Wifi(connection, read_key())
                         _, status = probe_recovery_link(device, client, args.robot_id)
-                        run_manual(client, status, approve)
+                        if args.gait_auto:
+                            from .gait_auto import run_gait
+                            run_gait(args, client, status, approve)
+                        else:
+                            run_manual(client, status, approve)
                     return
                 startup("loading_models")
                 print("Checking Actor, Observer and planner before MOVE...", flush=True)

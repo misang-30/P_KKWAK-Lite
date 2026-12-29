@@ -128,9 +128,11 @@ def get_camera(path, pitch, max_age):
     if (
         grid.shape != (5, 5)
         or not np.isin(grid, [1, 2, 3, 4]).all()
-        or np.sum(grid == 3) != 1
     ):
-        raise ValueError("Map needs 25 recognized cells and one green cell.")
+        raise ValueError("5×5 맵의 25칸을 모두 인식해야 합니다.")
+    goals = int(np.sum(grid == 3))
+    if goals != 1:
+        raise ValueError(f"초록 목표 {goals}칸 · 로봇을 치우고 맵 초기화 후 목표 1칸으로 다시 읽으세요.")
     geometry = record.get("homography_status")
     if not geometry_valid(record) and geometry != "cached":
         raise CameraGeometryUnavailable("Camera board geometry is invalid.")

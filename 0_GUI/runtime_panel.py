@@ -1,5 +1,6 @@
 """Non-blocking supervisor. Only the runtime process owns the robot connection."""
 
+from importlib.util import find_spec
 from pathlib import Path
 import os
 import queue
@@ -11,6 +12,30 @@ import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def runtime_python(mode, usb=False):
+    required = []
+    if mode not in ("--check-link", "manual"):
+        required.append("torch")
+    if usb and mode != "--shadow":
+        required.append("serial")
+    if all(find_spec(name) is not None for name in required):
+        return sys.executable
+    # The camera GUI can run in a separate Conda environment on Windows.
+    if os.name == "nt":
+        prefix = Path(sys.prefix)
+        roots = [Path.home() / "miniconda3" / "envs"]
+        if (prefix / "conda-meta").is_dir():
+            roots.insert(0, prefix.parent if prefix.parent.name == "envs" else prefix / "envs")
+        for root in roots:
+            env = root / "kkwak_lite"
+            if (env / "python.exe").is_file() and all(
+                (env / "Lib/site-packages" / name / "__init__.py").is_file() for name in required
+            ):
+                return str(env / "python.exe")
+    packages = ", ".join("pyserial" if name == "serial" else "PyTorch" for name in required)
+    raise RuntimeError(f"{packages} 필요 · kkwak_lite 환경에서 GUI를 실행하세요.")
 
 
 class RuntimePanel:
@@ -53,6 +78,7 @@ class RuntimePanel:
             ("통신 점검", "--check-link"),
             ("Shadow 20초", "--shadow"),
             ("Auto · 목표까지", "auto"),
+            ("Auto · 방향키", "gait"),
             ("Manual · 방향키", "manual"),
             ("5초 시험", "--live"),
         ]:
@@ -79,13 +105,13 @@ class RuntimePanel:
 
     def leave_manual(self, event=None):
         if self.manual_ready:
-            self.stop()
+            self.stop("조작창 포커스 이탈 또는 탭 전환")
 
     def key_down(self, event):
         if not self.manual_ready:
             return
         if event.keysym in ("Escape", "space"):
-            self.stop()
+            self.stop("Space / Esc")
         elif self.direction is None and event.keysym in ("Up", "Down", "Left", "Right"):
             self.direction = event.keysym
             self.send_direction()
@@ -104,8 +130,8 @@ class RuntimePanel:
         if self.busy():
             return
         a = self.app
-        if mode == "manual" and a.link["mode"] != "Wi-Fi":
-            self.info.set("Manual 방향키 제어는 Wi-Fi에서 사용할 수 있습니다.")
+        if mode in ("manual", "gait") and a.link["mode"] != "Wi-Fi":
+            self.info.set("방향키 제어는 Wi-Fi에서 사용할 수 있습니다.")
             return
         if mode not in ("--check-link", "manual"):
             if (
@@ -115,8 +141,13 @@ class RuntimePanel:
                 self.info.set("실제 카메라를 연결하고 맵을 잠그세요.")
                 return
             a.config["observer_export"] = True
-        flag = "--live" if mode in ("auto", "manual") else mode
-        cmd = [sys.executable, "-u", str(ROOT / "main.py"), flag, "--managed"]
+        flag = "--live" if mode in ("auto", "manual", "gait") else mode
+        try:
+            python = runtime_python(mode, usb=a.link["mode"] == "USB")
+        except RuntimeError as exc:
+            self.info.set(str(exc))
+            return
+        cmd = [python, "-u", str(ROOT / "main.py"), flag, "--managed"]
         if mode != "--shadow":
             link = a.link
             ident = self.ident.get().strip().upper()
@@ -136,6 +167,8 @@ class RuntimePanel:
             cmd += ["--robot-id", ident]
         if mode == "manual":
             cmd += ["--manual"]
+        elif mode == "gait":
+            cmd += ["--gait-auto", "--seconds", "180"]
         elif mode == "auto":
             cmd += ["--seconds", "0"]
             if link["mode"] == "Wi-Fi":
@@ -181,15 +214,14 @@ class RuntimePanel:
             except (OSError, ValueError):
                 pass
 
-    def stop(self):
+    def stop(self, reason=""):
         self.manual_ready = False
         self.direction = None
         if self.child and not self.stopping:
             self.stopping = True
             self.send("STOP")
-            self.info.set(
-                "정지 요청 중 · 응답이 없으면 물리적으로 서보 전원을 차단하세요."
-            )
+            prefix = f"{reason} · " if reason else ""
+            self.info.set(prefix + "정지 요청 중 · 응답이 없으면 물리적으로 서보 전원을 차단하세요.")
 
     def request_approval(self, prompt):
         if prompt.startswith("Type RESUME "):
@@ -202,6 +234,12 @@ class RuntimePanel:
             title = "실물 동작 승인"
             if prompt.startswith("Type MOVE to resume"):
                 detail = "USB 주행 재개 · 로봇 자세와 케이블, 주변을 확인하세요."
+            elif self.mode == "gait":
+                import textwrap
+                detail = ("Auto · 방향키 (시험 모드, 최대 180초)\n"
+                          "카메라 경로에 따라 짧은 이동과 정지를 반복합니다.\n"
+                          "각 정지 시 서보 출력이 꺼집니다. 예상 경로를 확인하세요.\n"
+                          + textwrap.fill(prompt.split(" | ")[0], width=52))
             elif self.mode == "manual":
                 detail = ("Manual · Wi-Fi 방향키 조작 (장애물 자동 회피 없음)\n"
                           "방향을 누르면 이동하고 놓으면 서보 출력이 꺼집니다.")
@@ -271,7 +309,7 @@ class RuntimePanel:
                     self.info.set(line[:110])
         if self.manual_ready:
             if self.app.root.focus_get() != self.frame:
-                self.stop()
+                self.leave_manual()
             else:
                 if self.direction and os.name == "nt":
                     import ctypes

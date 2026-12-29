@@ -51,6 +51,15 @@ class RecoveryPanelTests(unittest.TestCase):
             self.assertNotIn("--host", cmd)
             self.assertEqual(cmd[cmd.index("--port")+1], "COM7")
 
+    def test_gait_button(self):
+        cmd = self.launch("gait")
+        for flag in ("--live", "--managed", "--gait-auto", "--host"):
+            self.assertIn(flag, cmd)
+        self.assertNotIn("--auto-recover", cmd)
+        self.panel.app.link["mode"] = "USB"
+        self.panel.start("gait")
+        self.assertIsNone(self.panel.child)
+
     def answer(self, prompt, reply):
         self.panel.child = Mock()
         self.panel.events.put("APPROVAL " + prompt)
