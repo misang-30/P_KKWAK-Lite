@@ -8,10 +8,10 @@ PC는 관절별 논리 각도를 정한다. ESP32-C3는 명령과 세션 상태�
 
 | 항목 | 코드 기준 | 확인할 파일 |
 |---|---|---|
-| I²C | SDA GPIO 4, SCL GPIO 5 | [메인 스케치](../6_Robot/Firmware/sesame-c3-pca9685_micu/sesame-c3-pca9685.ino) |
-| PCA9685 | 주소 `0x40`, prescale 121, 초기화 후 레지스터 읽기 확인 | [servo-hardware.h](../6_Robot/Firmware/sesame-c3-pca9685_micu/servo-hardware.h) |
-| 서보 프로필 | 기본 180°, 빌드 설정에 따라 270° 지원 | [servo-profile.h](../6_Robot/Firmware/sesame-c3-pca9685_micu/servo-profile.h) |
-| 명령 유효 시간 | TTL 220 ms, 조건부 HOLD 최대 1,000 ms | [observer-guard.h](../6_Robot/Firmware/sesame-c3-pca9685_micu/observer-guard.h) |
+| I²C | SDA GPIO 4, SCL GPIO 5 | [메인 스케치](../6_Robot/Firmware/sesame-c3-pca9685_micu/sesame-c3-pca9685/sesame-c3-pca9685.ino) |
+| PCA9685 | 주소 `0x40`, prescale 121, 초기화 후 레지스터 읽기 확인 | [servo-hardware.h](../6_Robot/Firmware/sesame-c3-pca9685_micu/sesame-c3-pca9685/servo-hardware.h) |
+| 서보 프로필 | 기본 180°, 빌드 설정에 따라 270° 지원 | [servo-profile.h](../6_Robot/Firmware/sesame-c3-pca9685_micu/sesame-c3-pca9685/servo-profile.h) |
+| 명령 유효 시간 | TTL 220 ms, 조건부 HOLD 최대 1,000 ms | [observer-guard.h](../6_Robot/Firmware/sesame-c3-pca9685_micu/sesame-c3-pca9685/observer-guard.h) |
 
 | PCA 채널 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -30,7 +30,7 @@ PC는 관절별 논리 각도를 정한다. ESP32-C3는 명령과 세션 상태�
 - `pcaReady=false`이면 주소, 배선, 전원, 초기화 로그를 먼저 확인한다. prescale만 121이라고 해서 모든 초기화 조건을 통과한 것은 아니다.
 - `motionStopped=true`는 펌웨어의 동작 정지 상태다. 물리적 전원 차단을 확인하는 신호로 쓸 수 없다.
 - `lastCommandedUs`는 마지막 명령 펄스 폭이다. 축이 걸려도 명령값은 정상처럼 보일 수 있다.
-- 통신 갱신이 끊기면 [감시 코드](../6_Robot/Firmware/sesame-c3-pca9685_micu/observer-usb.h)가 조건에 따라 일시 유지 또는 정지를 처리한다. HOLD는 제한된 복구 시간이며 전원이 분리되는 기능이 아니다.
+- 통신 갱신이 끊기면 [감시 코드](../6_Robot/Firmware/sesame-c3-pca9685_micu/sesame-c3-pca9685/observer-usb.h)가 조건에 따라 일시 유지 또는 정지를 처리한다. HOLD는 제한된 복구 시간이며 전원이 분리되는 기능이 아니다.
 
 ## 실물 검증의 경계
 
