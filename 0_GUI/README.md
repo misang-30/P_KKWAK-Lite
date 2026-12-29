@@ -4,11 +4,10 @@ Windows에서 0_GUI와 1_Vision을 같은 상위 폴더에 둔다. 프로그램�
 
 ## 시작
 
-프로젝트 최상위 폴더에서 Git Bash로 실행한다. 필요한 패키지가 이미 설치돼 있으면 pip 단계는 생략한다.
+[설치 가이드](../INSTALL.md)에 따라 환경을 만든 뒤 프로젝트 최상위 폴더에서 실행한다.
 
 ```bash
-conda activate kkwak
-python -m pip install -r requirements.txt
+conda activate kkwak_lite
 python main.py
 ```
 

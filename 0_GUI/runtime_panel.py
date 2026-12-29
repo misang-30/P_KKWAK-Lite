@@ -12,6 +12,11 @@ import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 
 ROOT = Path(__file__).resolve().parents[1]
+MODEL_PAIRS = {
+    "2억 5,520만": ROOT / "models/D_joint_path_255200000",
+    "2억": ROOT / "training/JointTraining/reference",
+}
+MODEL_MODES = ("--shadow", "--live", "auto")
 
 
 def runtime_python(mode, usb=False):
@@ -73,7 +78,14 @@ class RuntimePanel:
         )
         ttk.Label(bar, text="로봇 ID").pack(side="left")
         ttk.Entry(bar, textvariable=self.ident, width=7).pack(side="left", padx=5)
-        self.buttons = []
+        ttk.Label(bar, text="보행 모델").pack(side="left", padx=(6, 3))
+        self.model = ttk.Combobox(bar, values=tuple(MODEL_PAIRS), state="readonly", width=13)
+        self.model.current(0)
+        self.model.pack(side="left", padx=(0, 6))
+        ttk.Button(bar, text="정지 요청", command=self.stop).pack(side="right", padx=6)
+        actions = ttk.Frame(frame)
+        actions.pack(fill="x", pady=(4, 0))
+        self.buttons = [self.model]
         for title, mode in [
             ("통신 점검", "--check-link"),
             ("Shadow 20초", "--shadow"),
@@ -82,10 +94,9 @@ class RuntimePanel:
             ("Manual · 방향키", "manual"),
             ("5초 시험", "--live"),
         ]:
-            btn = ttk.Button(bar, text=title, command=lambda m=mode: self.start(m))
+            btn = ttk.Button(actions, text=title, command=lambda m=mode: self.start(m))
             btn.pack(side="left", padx=3)
             self.buttons.append(btn)
-        ttk.Button(bar, text="정지 요청", command=self.stop).pack(side="left", padx=6)
         ttk.Label(frame, textvariable=self.info).pack(anchor="w", pady=4)
 
     def busy(self):
@@ -148,6 +159,12 @@ class RuntimePanel:
             self.info.set(str(exc))
             return
         cmd = [python, "-u", str(ROOT / "main.py"), flag, "--managed"]
+        if mode in MODEL_MODES:
+            pair = MODEL_PAIRS[self.model.get()]
+            if not all((pair / name).is_file() for name in ("actor.pt", "observer.pt", "pair.json")):
+                self.info.set(f"{self.model.get()} 모델 파일 누락 · {pair.relative_to(ROOT)} 확인")
+                return
+            cmd += ["--actor", str(pair / "actor.pt"), "--observer", str(pair / "observer.pt")]
         if mode != "--shadow":
             link = a.link
             ident = self.ident.get().strip().upper()
@@ -245,7 +262,7 @@ class RuntimePanel:
                           "방향을 누르면 이동하고 놓으면 서보 출력이 꺼집니다.")
             else:
                 mode = "Auto · 시간 제한 없이 목표까지 주행" if self.mode == "auto" else "5초 시험"
-                detail = mode + "\n자동 기립과 서보 구동이 시작됩니다."
+                detail = f"{mode} · 보행 모델 {self.model.get()}\n자동 기립과 서보 구동이 시작됩니다."
         else:
             self.stop()
             return

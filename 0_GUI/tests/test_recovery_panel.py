@@ -20,6 +20,8 @@ class RecoveryPanelTests(unittest.TestCase):
         panel.mode = "auto"
         panel.child = None
         panel.buttons = []
+        panel.model = Mock()
+        panel.model.get.return_value = next(iter(runtime_panel.MODEL_PAIRS))
         panel.ident = Mock()
         panel.ident.get.return_value = "2788"
         panel.info = Mock()
@@ -42,6 +44,18 @@ class RecoveryPanelTests(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--seconds")+1], "0")
         for mode in ("--check-link", "--shadow", "--live", "manual"):
             self.assertNotIn("--auto-recover", self.launch(mode))
+
+    def test_selected_pair(self):
+        for label, folder in runtime_panel.MODEL_PAIRS.items():
+            self.panel.model.get.return_value = label
+            for mode in ("auto", "--live", "--shadow"):
+                cmd = self.launch(mode)
+                for name in ("actor", "observer"):
+                    self.assertEqual(Path(cmd[cmd.index("--"+name)+1]), folder / (name+".pt"))
+        for mode in ("gait", "manual", "--check-link"):
+            cmd = self.launch(mode)
+            self.assertNotIn("--actor", cmd)
+            self.assertNotIn("--observer", cmd)
 
     def test_usb(self):
         self.panel.app.link["mode"] = "USB"

@@ -4,12 +4,11 @@
 
 ## 처음 실행하기
 
-기존 프로젝트와 다른 폴더에 압축을 풀고 이 문서가 있는 폴더에서 실행하세요. 기존 .git, 로컬 통신 키, 기기별 설정은 원본에 보관합니다. 자신의 저장소에 반영할 때에는 삭제된 파일이 남지 않도록 기존 소스 폴더를 백업 후 교체합니다.
+Windows에서 처음 설치한다면 [설치 및 실행 가이드](INSTALL.md)를 참고하세요. 아래 명령은 저장소 최상위 폴더에서 실행합니다.
 
 ```bash
-conda create -n kkwak_lite python=3.12 -y
+conda env create -f env/environment.yml
 conda activate kkwak_lite
-python -m pip install -r requirements.txt
 python main.py --test
 ```
 
@@ -54,5 +53,5 @@ ABCD는 예시입니다. 실제 로봇의 4자리 16진수 ID를 입력하세요
 ## 설정과 장비별 파일
 
 - config/runtime.json에 14cm 셀 간격, 관측 제한 0.18초, 기본 모델 경로를 모았습니다. 1_Vision의 카메라 보정값은 장비별로 확인하세요. 기존 output/calibration의 최근 렌즈 보정은 1_Vision/Calibration/current.json으로 보존했습니다. 새로 보정하면 새 파일이 우선입니다.
-- 실행 시 models/D_joint_path_255200000의 actor.pt, observer.pt와 pair.json을 함께 사용합니다. PPO는 2_PathPlanner/models에 있습니다. training의 과거 체크포인트는 주행 시 로드하지 않습니다.
+- 로봇 제어 탭의 **보행 모델**에서 2억 또는 2억 5,520만(기본값)을 선택합니다. Shadow, Auto · 목표까지, 5초 시험에 적용됩니다. [모델 경로와 비교 방법](INSTALL.md#보행-모델-선택)을 참고하세요.
 - 기존 펌웨어를 다시 설치할 필요는 없습니다. 펌웨어를 별도로 빌드할 경우 원본의 hotspot-config.h와 observer-wifi-key.local.h를 같은 스케치 폴더로 복원하세요. 네트워크 설정용 빈 예제만 포함합니다. 공개 전에 로봇 자료와 학습 모델의 배포 권한도 확인하세요.
