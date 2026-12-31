@@ -46,7 +46,7 @@ python -m unittest discover -s 1_Vision/tests
 
 [![YouTube에서 KKWAK 실행 영상 보기](https://i.ytimg.com/vi/w7R3nnO-o3k/hqdefault.jpg)](https://www.youtube.com/watch?v=w7R3nnO-o3k)
 
-[실행 영상](https://www.youtube.com/watch?v=w7R3nnO-o3k)은 이전 UI v1에서 촬영했습니다. 현재 저장소의 기본 보행 모델은 실물 주행 검증을 마치지 않았습니다. [통합 테스트 결과](docs/8_Verification.md)에서 검증 항목과 조건을 확인할 수 있습니다.
+[실행 영상](https://www.youtube.com/watch?v=w7R3nnO-o3k)은 이전 UI v1에서 촬영했습니다. 
 
 ## 설치 및 실행
 
